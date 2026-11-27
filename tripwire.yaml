@@ -19,12 +19,12 @@ guardrails:
   - name: booking_error_rate
     query: (sum(rate(http_requests_total{route="/book",status=~"5..",variant="$VARIANT"}[$WINDOW])) or vector(0)) / sum(rate(http_requests_total{route="/book",variant="$VARIANT"}[$WINDOW]))
     max_absolute: 0.05           # hard ceiling: 1 in 20 bookings failing is never acceptable (docs/thresholds.md)
-    max_delta_vs_control: 0.03   # derived from the A/A run: mean + 3σ of |treatment − control| (docs/thresholds.md)
+    max_delta_vs_control: 0.03   # A/A noise: mean+3σ = 1.8pp, 0/241 A/A checks above 3pp (docs/thresholds.md)
     breach_for: 2                # consecutive checks (anti-flap)
     on_breach: rollback          # unambiguous harm → automatic
 
   - name: p95_latency_seconds
     query: histogram_quantile(0.95, sum by (le) (rate(booking_latency_seconds_bucket{variant="$VARIANT"}[$WINDOW])))
-    max_delta_vs_control: 0.3
+    max_delta_vs_control: 0.3    # A/A noise: mean+3σ = 0.277s (docs/thresholds.md)
     breach_for: 3
     on_breach: pause_and_ask     # slower is not clearly broken → a human decides
