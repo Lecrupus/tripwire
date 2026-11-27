@@ -1,0 +1,31 @@
+name: Tripwire gate
+description: Fail the job if a Flagsmith feature is marked Unhealthy by Feature Health (e.g. after a Tripwire rollback).
+branding:
+  icon: shield
+  color: orange
+inputs:
+  flag:
+    description: Feature name, e.g. one_tap_booking
+    required: true
+  flagsmith-api-url:
+    description: Admin API base URL of your (self-hosted) Flagsmith, ending in /api/v1
+    required: true
+  flagsmith-api-key:
+    description: Organisation master API key (store it as a secret)
+    required: true
+  project-id:
+    description: Flagsmith project id
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - name: Check Flagsmith Feature Health
+      shell: bash
+      env:
+        FLAGSMITH_API_URL: ${{ inputs.flagsmith-api-url }}
+        FLAGSMITH_API_KEY: ${{ inputs.flagsmith-api-key }}
+        FLAGSMITH_PROJECT_ID: ${{ inputs.project-id }}
+      run: node "${{ github.action_path }}/packages/tripwire/src/cli.ts" gate "${{ inputs.flag }}"

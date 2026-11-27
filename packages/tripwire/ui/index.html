@@ -238,7 +238,7 @@ function render() {
 
   // Receipt (slides in once per rollback)
   const rc = $('receipt');
-  if (st.phase === 'ROLLED_BACK' && r0) {
+  if (st.phase === 'ROLLED_BACK' && r0 && st.firstBreachAt === null && st.pendingAllocation === null) {
     if (rc.dataset.id !== String(r0.verifiedAt)) {
       rc.dataset.id = r0.verifiedAt; rc.classList.remove('show'); void rc.offsetWidth; rc.classList.add('show');
       $('rtime').textContent = new Date(r0.verifiedAt).toLocaleString();
