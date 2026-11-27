@@ -1,0 +1,155 @@
+# Tripwire: guarded rollouts for self-hosted Flagsmith.
+# `docker compose up -d` starts the whole stack:
+#   self-hosted Flagsmith (API + dashboard + task processor + Postgres),
+#   ClinicQ (the sample app), Prometheus, traffic-gen and Tripwire.
+# The Flagsmith block is taken from Flagsmith's official docker-compose.yml.
+
+x-flagsmith-env: &flagsmith-env
+  DATABASE_URL: postgresql://postgres:password@postgres:5432/flagsmith
+  USE_POSTGRES_FOR_ANALYTICS: 'true'
+  ENVIRONMENT: production
+  DJANGO_ALLOWED_HOSTS: '*'
+  FLAGSMITH_DOMAIN: localhost:8000
+  DJANGO_SECRET_KEY: ${FLAGSMITH_SECRET_KEY:-change-me-tripwire-demo}
+  WAREHOUSE_CREDENTIALS_SECRET: ${FLAGSMITH_SECRET_KEY:-change-me-tripwire-demo}
+  TASK_RUN_METHOD: TASK_PROCESSOR
+  PROMETHEUS_ENABLED: 'true'
+  EXPERIMENTATION_ENABLED: 'true'
+
+volumes:
+  pgdata:
+  tripwire-state:
+  tripwire-config:
+
+services:
+  postgres:
+    image: postgres:15.5-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: flagsmith
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -d flagsmith -U postgres']
+      interval: 2s
+      timeout: 2s
+      retries: 20
+      start_period: 20s
+
+  migrate-db:
+    image: docker.flagsmith.com/flagsmith/flagsmith:latest
+    command: [migrate]
+    environment:
+      <<: *flagsmith-env
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  flagsmith:
+    image: docker.flagsmith.com/flagsmith/flagsmith:latest
+    restart: unless-stopped
+    command: [serve]
+    environment:
+      <<: *flagsmith-env
+    ports:
+      - 8000:8000
+    depends_on:
+      migrate-db:
+        condition: service_completed_successfully
+
+  flagsmith-task-processor:
+    image: docker.flagsmith.com/flagsmith/flagsmith:latest
+    restart: unless-stopped
+    command: [run-task-processor]
+    environment:
+      <<: *flagsmith-env
+    depends_on:
+      migrate-db:
+        condition: service_completed_successfully
+
+  # ---- one-shot setup: admin user, org, project, flag, API key, Feature Health provider, webhook ----
+  bootstrap:
+    image: node:24-alpine
+    command: [node, /scripts/bootstrap.ts]
+    environment:
+      FLAGSMITH_API_URL: http://flagsmith:8000/api/v1
+      FLAGSMITH_ADMIN_EMAIL: ${FLAGSMITH_ADMIN_EMAIL:-admin@clinicq.local}
+      FLAGSMITH_ADMIN_PASSWORD: ${FLAGSMITH_ADMIN_PASSWORD:-change-me-Tripwire-2026}
+      TRIPWIRE_BOOTSTRAP: /config/bootstrap.json
+    volumes:
+      - ./scripts:/scripts:ro
+      - tripwire-config:/config
+    depends_on:
+      flagsmith:
+        condition: service_started
+
+  # ---- the sample app: hospital appointment booking behind the one_tap_booking flag ----
+  clinicq:
+    build: ./apps/clinicq
+    restart: unless-stopped
+    environment:
+      FLAGSMITH_SDK_URL: http://flagsmith:8000/api/v1/
+      TRIPWIRE_BOOTSTRAP: /config/bootstrap.json
+      BASELINE_ERROR_RATE: ${BASELINE_ERROR_RATE:-0.01}
+      CHAOS_TOKEN: ${CHAOS_TOKEN:-}
+    volumes:
+      - tripwire-config:/config:ro
+    ports:
+      - 3000:3000
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+
+  traffic-gen:
+    image: node:24-alpine
+    command: [node, /app/gen.ts]
+    restart: unless-stopped
+    environment:
+      TARGET_URL: http://clinicq:3000
+      RPS: ${TRAFFIC_RPS:-30}
+    volumes:
+      - ./apps/traffic-gen:/app:ro
+    depends_on:
+      - clinicq
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    volumes:
+      - ./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - 9090:9090
+
+  # ---- Tripwire: the guarded-rollout controller ----
+  tripwire:
+    build: ./packages/tripwire
+    restart: unless-stopped
+    environment:
+      TRIPWIRE_POLICY: /policy/tripwire.yaml
+      TRIPWIRE_STATE: /state/events.jsonl
+      TRIPWIRE_BOOTSTRAP: /config/bootstrap.json
+      FLAGSMITH_API_URL: http://flagsmith:8000/api/v1
+      FLAGSMITH_DASHBOARD_URL: ${FLAGSMITH_DASHBOARD_URL:-http://localhost:8000}
+      PROMETHEUS_URL: http://prometheus:9090
+      CHAOS_URL: http://clinicq:3000/admin/chaos
+      CHAOS_TOKEN: ${CHAOS_TOKEN:-}
+      NOTIFY_WEBHOOK_URL: ${NOTIFY_WEBHOOK_URL:-}
+      TRIPWIRE_ADMIN_TOKEN: ${TRIPWIRE_ADMIN_TOKEN:-}
+      TRIPWIRE_PUBLIC_URL: ${TRIPWIRE_PUBLIC_URL:-http://localhost:7070}
+    volumes:
+      - ./tripwire.yaml:/policy/tripwire.yaml:ro
+      - tripwire-config:/config:ro
+      - tripwire-state:/state
+    ports:
+      - 7070:7070
+    networks:
+      default:
+        aliases: [tripwire.internal]
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      prometheus:
+        condition: service_started

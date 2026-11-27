@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClinicQ · Book an appointment</title>
+<style>
+  :root {
+    --ink: #1d2320; --muted: #5d6762; --line: #dfe4e1; --paper: #f7f6f2; --card: #fff;
+    --accent: #0f5c4d; --accent-ink: #fff; --warn: #9a3b1b;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --sans: ui-sans-serif, "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 var(--sans); }
+  header { border-bottom: 1px solid var(--line); background: var(--card); }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+  header .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .brand { font: 600 20px var(--serif); letter-spacing: .2px; }
+  .brand span { color: var(--accent); }
+  .hours { color: var(--muted); font-size: 14px; }
+  main { padding: 40px 0 64px; }
+  h1 { font: 500 clamp(28px, 4vw, 40px)/1.15 var(--serif); margin: 0 0 8px; max-width: 18ch; }
+  .lede { color: var(--muted); margin: 0 0 32px; max-width: 52ch; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+  .steps { display: flex; gap: 8px; margin-bottom: 20px; font-size: 13px; color: var(--muted); }
+  .steps b { color: var(--ink); }
+  .doctors { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .doc { text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 14px; cursor: pointer; font: inherit; color: inherit; }
+  .doc small { display: block; color: var(--muted); }
+  .doc[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .slots { display: flex; flex-wrap: wrap; gap: 8px; }
+  .slot { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 8px 12px; font: 500 14px var(--sans); cursor: pointer; font-variant-numeric: tabular-nums; }
+  .slot[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 14px 0 6px; }
+  input { width: 100%; max-width: 360px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+  .row { display: flex; gap: 10px; margin-top: 22px; align-items: center; flex-wrap: wrap; }
+  .btn { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 8px; padding: 12px 18px; font: 600 15px var(--sans); cursor: pointer; transition: transform .12s ease-out; }
+  .btn:active { transform: scale(.97); }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .onetap { display: grid; gap: 14px; }
+  .onetap .next { font: 500 22px var(--serif); }
+  .onetap .btn { font-size: 18px; padding: 16px 22px; justify-self: start; }
+  .result { margin-top: 18px; padding: 14px 16px; border-radius: 8px; display: none; }
+  .result.ok { display: block; background: #e8f2ee; }
+  .result.err { display: block; background: #fbece6; color: var(--warn); }
+  footer { color: var(--muted); font-size: 13px; padding: 24px 0; border-top: 1px solid var(--line); }
+  footer code { background: #ecebe5; padding: 1px 6px; border-radius: 4px; }
+  @media (hover: hover) { .doc:hover, .slot:hover { border-color: #9fb3ab; } .btn:hover { filter: brightness(1.08); } }
+  @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="brand">Clinic<span>Q</span></div><div class="hours">OPD 9:00–17:00 · Mon–Sat</div></div></header>
+<main class="wrap">
+  <h1>Book an outpatient appointment</h1>
+  <p class="lede">See a doctor today. Booking takes under a minute; you'll get a reference number to show at reception.</p>
+
+  <section class="panel" id="app" aria-live="polite"><p>Loading…</p></section>
+  <div class="result" id="result" role="status"></div>
+</main>
+<footer><div class="wrap">
+  Demo app for <strong>Tripwire</strong>: guarded rollouts on self-hosted Flagsmith. No real appointments are made.
+  Your demo patient id is <code id="pid"></code>; Flagsmith served you the <code id="variant">…</code> flow.
+</div></footer>
+
+<script>
+  const pid = localStorage.cq_pid || (localStorage.cq_pid = 'patient-' + Math.random().toString(36).slice(2, 10));
+  document.getElementById('pid').textContent = pid;
+  const app = document.getElementById('app');
+  const out = document.getElementById('result');
+  let data, pick = {};
+
+  async function book(doctorId, slot) {
+    out.className = 'result'; out.textContent = '';
+    const res = await fetch('/api/book', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ patientId: pid, doctorId, slot }) });
+    const body = await res.json();
+    if (res.ok) { out.className = 'result ok'; out.textContent = `Booked. ${data.doctors.find(d => d.id === body.doctorId).name} at ${body.slot} today. Reference ${body.ref}.`; }
+    else { out.className = 'result err'; out.textContent = `Booking failed: ${body.error}. Please try again.`; }
+  }
+
+  function threeStep() {
+    const step = pick.slot ? 3 : pick.doctor ? 2 : 1;
+    const doc = data.doctors.find(d => d.id === pick.doctor);
+    app.innerHTML = `
+      <div class="steps"><span class="${step===1?'':'done'}"><b>1</b> Doctor</span>·<span><b>2</b> Time</span>·<span><b>3</b> Confirm</span></div>
+      ${step === 1 ? `<div class="doctors">${data.doctors.map(d => `<button class="doc" data-doc="${d.id}">${d.name}<small>${d.dept}</small></button>`).join('')}</div>` : ''}
+      ${step === 2 ? `<p>${doc.name} · ${doc.dept}</p><div class="slots">${data.slots.map(s => `<button class="slot" data-slot="${s}">${s}</button>`).join('')}</div>` : ''}
+      ${step === 3 ? `<p><strong>${doc.name}</strong> today at <strong>${pick.slot}</strong></p>
+        <label for="nm">Patient name</label><input id="nm" autocomplete="name" placeholder="As on your ID">
+        <label for="ph">Mobile number</label><input id="ph" inputmode="tel" placeholder="For the SMS reminder">
+        <div class="row"><button class="btn" id="confirm">Confirm booking</button><button class="btn ghost" id="back">Back</button></div>` : ''}`;
+    app.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => { pick.doctor = b.dataset.doc; threeStep(); });
+    app.querySelectorAll('[data-slot]').forEach(b => b.onclick = () => { pick.slot = b.dataset.slot; threeStep(); });
+    const c = document.getElementById('confirm'); if (c) c.onclick = () => book(pick.doctor, pick.slot);
+    const bk = document.getElementById('back'); if (bk) bk.onclick = () => { pick = {}; threeStep(); };
+  }
+
+  function oneTap() {
+    const doc = data.doctors[0];
+    app.innerHTML = `<div class="onetap">
+      <div><small style="color:var(--muted)">Next available</small><div class="next">${doc.name} · ${doc.dept} · today ${data.slots[0]}</div></div>
+      <button class="btn" id="tap">Book this slot</button>
+      <small style="color:var(--muted)">Want a different doctor? <a href="#" id="other">Choose manually</a></small></div>`;
+    document.getElementById('tap').onclick = () => book(doc.id, data.slots[0]);
+    document.getElementById('other').onclick = (e) => { e.preventDefault(); threeStep(); };
+  }
+
+  (async () => {
+    data = await (await fetch('/api/doctors')).json();
+    const { variant } = await (await fetch('/api/variant?patient=' + pid)).json();
+    document.getElementById('variant').textContent = variant === 'treatment' ? 'one-tap (new)' : '3-step (current)';
+    variant === 'treatment' ? oneTap() : threeStep();
+  })();
+</script>
+</body>
+</html>

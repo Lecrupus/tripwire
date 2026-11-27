@@ -1,0 +1,21 @@
+{
+  "name": "tripwire",
+  "version": "0.1.0",
+  "description": "Guarded rollouts for self-hosted Flagsmith: auto-rollback on harm, human approval to widen.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=23.6" },
+  "bin": { "tripwire": "./src/cli.ts" },
+  "scripts": {
+    "start": "node src/server.ts",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "yaml": "^2.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
