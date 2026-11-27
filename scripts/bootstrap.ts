@@ -100,6 +100,17 @@ async function main() {
   for (const h of hooks.filter((h) => h.url === TRIPWIRE_HOOK)) await call('DELETE', `/environments/${env.api_key}/webhooks/${h.id}/`);
   await call('POST', `/environments/${env.api_key}/webhooks/`, { url: TRIPWIRE_HOOK, enabled: true, secret });
 
+  // 7. "Flagsmith on Flagsmith": the self-hosted dashboard gates its Feature Health UI behind
+  //    its own `feature_health` flag. Serve that flag from this instance (fixed env key, see compose).
+  const fofKey = process.env.FOF_ENVIRONMENT_KEY ?? 'tripwireDashboardFlags';
+  //    (Self-hosted free plan = one project, so this lives in its own environment of the same project.)
+  const fofEnvs = results<any>(await call('GET', `/environments/?project=${project.id}`));
+  if (!fofEnvs.some((e) => e.api_key === fofKey)) await call('POST', '/environments/', { name: 'flagsmith-dashboard', project: project.id, api_key: fofKey });
+  const fofFeatures = results<any>(await call('GET', `/projects/${project.id}/features/?search=feature_health`));
+  if (!fofFeatures.some((f) => f.name === 'feature_health')) {
+    await call('POST', `/projects/${project.id}/features/`, { name: 'feature_health', default_enabled: true, description: 'Flagsmith on Flagsmith: turns on the Feature Health UI in this self-hosted dashboard. Not used by ClinicQ.' });
+  }
+
   const out = {
     apiUrl: API,
     organisationId: org.id,

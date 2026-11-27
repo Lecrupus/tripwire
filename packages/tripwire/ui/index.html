@@ -1,1 +1,372 @@
-<!doctype html><title>Tripwire</title><p>UI coming</p>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tripwire · guarded rollout</title>
+<style>
+  :root {
+    --bg: #0e0f0d; --panel: #161714; --raise: #1d1e1a; --line: #2b2c27; --line-2: #3a3b35;
+    --ink: #ecebe4; --muted: #9a998f; --dim: #8a897f;
+    --control: #a7b0b8;            /* the old flow: calm, neutral */
+    --signal: #ff6a1a;             /* THE accent: the new flow / the tripwire */
+    --ok: #7fbf8a; --bad: #ff6a1a; --wait: #e8c35a;
+    --mono: "JetBrains Mono", "Cascadia Mono", "SF Mono", Consolas, ui-monospace, monospace;
+    --sans: "Inter Tight", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    --ease-out: cubic-bezier(.2, .8, .2, 1);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 var(--sans); }
+  button { font: inherit; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+  /* ---------- top bar ---------- */
+  .top { display: flex; align-items: center; gap: 28px; padding: 18px 28px; border-bottom: 1px solid var(--line); }
+  .mark { font: 700 15px var(--mono); letter-spacing: .28em; }
+  .mark i { display: inline-block; width: 22px; height: 2px; background: var(--signal); vertical-align: middle; margin: 0 10px 0 0; font-style: normal; }
+  .flag { display: flex; flex-direction: column; }
+  .flag b { font: 600 18px var(--mono); }
+  .flag span { color: var(--muted); font-size: 13px; }
+  .top .spacer { flex: 1; }
+  .top a { color: var(--muted); font-size: 13px; text-decoration: none; border-bottom: 1px solid var(--line-2); }
+  .top a:hover { color: var(--ink); }
+  .phase { font: 700 14px var(--mono); letter-spacing: .12em; padding: 10px 16px; border: 1px solid var(--line-2); border-radius: 4px; }
+  .phase[data-p="RAMPING"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+  .phase[data-p="AWAITING_APPROVAL"] { color: var(--wait); border-color: var(--wait); }
+  .phase[data-p="PAUSED"] { color: var(--wait); border-color: var(--wait); }
+  .phase[data-p="ROLLED_BACK"] { color: #111; background: var(--signal); border-color: var(--signal); }
+  .phase[data-p="COMPLETE"] { color: var(--ok); }
+
+  /* ---------- layout ---------- */
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0; min-height: calc(100vh - 75px); }
+  .main { padding: 24px 28px 28px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 22px; }
+  .side { padding: 24px 24px 28px; display: flex; flex-direction: column; gap: 26px; }
+  h2 { margin: 0 0 12px; font: 600 12px var(--mono); letter-spacing: .16em; color: var(--muted); text-transform: uppercase; }
+
+  /* ---------- headline numbers ---------- */
+  .nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 6px; }
+  .num { padding: 14px 18px; border-right: 1px solid var(--line); }
+  .num:last-child { border-right: 0; }
+  .num small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .num b { font: 600 30px/1.1 var(--mono); font-variant-numeric: tabular-nums; }
+  .num b.t { color: var(--signal); }
+  .num em { font-style: normal; color: var(--dim); font: 13px var(--mono); margin-left: 6px; }
+  .timer { color: var(--signal); }
+
+  /* ---------- charts ---------- */
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .legend { display: flex; gap: 18px; font: 12px var(--mono); color: var(--muted); margin-bottom: 8px; align-items: center; }
+  .legend .k { display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; }
+  .legend .dash { background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 7px); height: 1px; }
+  .axis text { fill: var(--dim); font: 11px var(--mono); }
+  .axis line { stroke: var(--line); }
+
+  /* ---------- receipt ---------- */
+  .receipt { border: 1px solid var(--signal); border-radius: 6px; background: color-mix(in srgb, var(--signal) 7%, var(--panel)); padding: 18px 20px; display: none; }
+  .receipt.show { display: block; animation: slide .42s var(--ease-out) both; }
+  .receipt header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .receipt header b { font: 700 13px var(--mono); letter-spacing: .14em; color: var(--signal); }
+  .receipt header span { color: var(--muted); font: 12px var(--mono); }
+  .receipt pre { margin: 0; font: 13.5px/1.65 var(--mono); white-space: pre-wrap; color: var(--ink); }
+  .receipt .big { font: 600 44px/1 var(--mono); color: var(--signal); margin: 2px 0 12px; }
+  .receipt .big small { font-size: 14px; color: var(--muted); margin-left: 8px; font-weight: 400; }
+  @keyframes slide { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+  /* ---------- side: ramp ---------- */
+  .ramp { display: flex; align-items: center; }
+  .ramp .st { flex: 1; text-align: center; position: relative; }
+  .ramp .st::before { content: ""; position: absolute; top: 9px; left: -50%; right: 50%; height: 2px; background: var(--line-2); z-index: 0; }
+  .ramp .st:first-child::before { display: none; }
+  .ramp .dot { position: relative; z-index: 1; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-2); background: var(--bg); margin: 0 auto 6px; }
+  .ramp .st.done .dot { background: var(--ok); border-color: var(--ok); }
+  .ramp .st.done::before, .ramp .st.cur::before { background: var(--ok); }
+  .ramp .st.cur .dot { border-color: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent); }
+  .ramp .st.wait .dot { border-color: var(--wait); box-shadow: 0 0 0 4px color-mix(in srgb, var(--wait) 25%, transparent); }
+  .ramp .st.cut .dot { border-color: var(--signal); background: var(--signal); }
+  .ramp .st span { font: 600 14px var(--mono); }
+  .ramp .st small { display: block; color: var(--dim); font: 11px var(--mono); }
+
+  /* ---------- side: guardrails ---------- */
+  .gr { border-top: 1px solid var(--line); padding: 12px 0; }
+  .gr:last-child { border-bottom: 1px solid var(--line); }
+  .gr .h { display: flex; justify-content: space-between; align-items: center; }
+  .gr .h b { font: 600 14px var(--mono); }
+  .streak { display: flex; gap: 4px; }
+  .streak i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--line-2); }
+  .streak i.on { background: var(--signal); border-color: var(--signal); }
+  .gr .v { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin-top: 8px; font: 13px var(--mono); color: var(--muted); }
+  .gr .v b { color: var(--ink); font-weight: 600; }
+  .gr .v b.t { color: var(--signal); }
+  .gr .rule { margin-top: 6px; font: 12px var(--mono); color: var(--dim); }
+  .reason { font: 13px var(--mono); color: var(--muted); min-height: 2.9em; }
+
+  /* ---------- side: actions ---------- */
+  .actions { display: grid; gap: 8px; }
+  .btn { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 13px 16px; border-radius: 5px; border: 1px solid var(--line-2); background: var(--raise); color: var(--ink); cursor: pointer; text-align: left; transition: transform .14s var(--ease-out), background-color .14s; }
+  .btn small { color: var(--dim); font: 12px var(--mono); }
+  .btn.primary { background: var(--ink); color: #111; border-color: var(--ink); font-weight: 600; }
+  .btn.primary small { color: #555; }
+  .btn:disabled { opacity: .32; cursor: not-allowed; }
+  .btn:not(:disabled):active { transform: scale(.98); }
+  @media (hover: hover) { .btn:not(:disabled):hover { background: var(--line); } .btn.primary:not(:disabled):hover { background: #fff; } }
+  .fault { border: 1px dashed var(--line-2); border-radius: 6px; padding: 14px; }
+  .fault p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+  .fault .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn.inject { border-color: color-mix(in srgb, var(--signal) 60%, transparent); color: var(--signal); }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--raise); border: 1px solid var(--line-2); padding: 10px 16px; border-radius: 5px; font: 13px var(--mono); opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.on { opacity: 1; }
+
+  /* ---------- audit log ---------- */
+  .log { font: 12.5px/1.6 var(--mono); color: var(--muted); max-height: 260px; overflow: auto; border-top: 1px solid var(--line); padding-top: 8px; }
+  .log div { display: grid; grid-template-columns: 74px 170px 1fr; gap: 10px; padding: 2px 0; }
+  .log .ty { color: var(--ink); }
+  .log .ty.ROLLBACK, .log .ty.EXTERNAL_CHANGE, .log .ty.FAULT_INJECTED { color: var(--signal); }
+  .log .ty.APPROVED, .log .ty.COMPLETED, .log .ty.RESUMED { color: var(--ok); }
+  .err { color: var(--signal); font: 12px var(--mono); }
+
+  @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } .main { border-right: 0; } .nums { grid-template-columns: repeat(2, 1fr); } .num:nth-child(2) { border-right: 0; } }
+  @media (prefers-reduced-motion: reduce) { .receipt.show { animation: none; } .btn { transition: none; } }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="mark"><i></i>TRIPWIRE</div>
+  <div class="flag"><b id="flag">…</b><span id="env">guarded rollout on self-hosted Flagsmith</span></div>
+  <div class="spacer"></div>
+  <a id="fslink" href="#" target="_blank" rel="noopener">Open in Flagsmith ↗</a>
+  <a href="/api/events" target="_blank" rel="noopener">Audit log (JSONL) ↗</a>
+  <div class="phase" id="phase" data-p="IDLE">IDLE</div>
+</div>
+
+<div class="grid">
+  <section class="main">
+    <div class="nums">
+      <div class="num"><small>Treatment share (Flagsmith, verified)</small><b class="t mono" id="alloc">–</b></div>
+      <div class="num"><small>Booking errors · control</small><b class="mono" id="ec">–</b></div>
+      <div class="num"><small>Booking errors · one-tap (new)</small><b class="t mono" id="et">–</b></div>
+      <div class="num"><small id="timerLabel">Time since fault injected</small><b class="mono timer" id="timer">–</b></div>
+    </div>
+
+    <div class="receipt" id="receipt" aria-live="assertive">
+      <header><b>ROLLBACK RECEIPT</b><span id="rtime"></span></header>
+      <div class="big mono" id="rbig"></div>
+      <pre id="rtext"></pre>
+    </div>
+
+    <div class="chart">
+      <h2>booking_error_rate · per variant · 60s window</h2>
+      <div class="legend"><span><i class="k" style="background:var(--control)"></i>control (3-step)</span><span><i class="k" style="background:var(--signal)"></i>treatment (one-tap)</span><span><i class="k dash"></i>ceiling</span><span><i class="k" style="background:color-mix(in srgb,var(--signal) 22%,transparent);height:10px"></i>treatment share %</span></div>
+      <svg id="c1" viewBox="0 0 900 300" role="img" aria-label="Error rate per variant over time"></svg>
+    </div>
+    <div class="chart">
+      <h2>p95 booking latency · seconds</h2>
+      <svg id="c2" viewBox="0 0 900 130" role="img" aria-label="p95 latency per variant over time"></svg>
+    </div>
+    <div>
+      <h2>Audit trail</h2>
+      <div class="log" id="log"></div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div>
+      <h2>Ramp</h2>
+      <div class="ramp" id="ramp"></div>
+    </div>
+    <div>
+      <h2>Last check</h2>
+      <div class="reason" id="reason">–</div>
+      <div id="guards"></div>
+      <div class="err" id="err"></div>
+    </div>
+    <div>
+      <h2>Human decisions</h2>
+      <div class="actions">
+        <button class="btn primary" id="b-approve" data-a="approve">Approve next step <small id="nextstep"></small></button>
+        <button class="btn" id="b-start" data-a="start">Start guarded rollout <small>step 1</small></button>
+        <button class="btn" id="b-resume" data-a="resume">Resume <small>after a rollback or pause</small></button>
+        <button class="btn" id="b-rollback" data-a="rollback">Roll back now <small>manual</small></button>
+        <button class="btn" id="b-reset" data-a="reset">Reset demo <small>→ IDLE, 0%</small></button>
+      </div>
+    </div>
+    <div class="fault" id="faultbox">
+      <h2>Fault injection · demo</h2>
+      <p>Breaks only the new one-tap flow in ClinicQ, like a real bad deploy would.</p>
+      <div class="row">
+        <button class="btn inject" data-f="errors">1 in 5 fail</button>
+        <button class="btn inject" data-f="latency">+900 ms</button>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="btn" data-f="off" style="grid-column:1/3">Heal the app <small>chaos off</small></button></div>
+    </div>
+  </aside>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const pct = (v, d = 1) => (v === null || v === undefined ? '–' : (v * 100).toFixed(d) + '%');
+const fmtT = (ts) => new Date(ts).toLocaleTimeString([], { hour12: false });
+let S = null;
+
+async function refresh() {
+  try {
+    S = await (await fetch('/api/state', { cache: 'no-store' })).json();
+    render();
+  } catch (e) { $('err').textContent = 'Tripwire unreachable: ' + e.message; }
+}
+
+function render() {
+  const { state: st, policy: P, decision: D } = S;
+  $('flag').textContent = P.flag;
+  $('env').textContent = `${P.environment} · ramp ${P.ramp.join(' → ')} → 100% · checks every ${P.checkIntervalMs / 1000}s`;
+  if (S.links.flagsmith) $('fslink').href = S.links.flagsmith;
+  const ph = $('phase'); ph.dataset.p = st.phase; ph.textContent = st.phase.replace('_', ' ');
+  $('alloc').textContent = st.expectedAllocation + '%' + (st.pendingAllocation !== null ? ' …' : '');
+
+  const last = S.series[S.series.length - 1];
+  const er = last?.values?.booking_error_rate;
+  $('ec').textContent = pct(er?.control); $('et').textContent = pct(er?.treatment);
+
+  // On-screen timer: fault injected → flag verified off.
+  const r0 = st.receipts[0];
+  if (st.lastFaultAt && !(r0 && r0.verifiedAt >= st.lastFaultAt)) {
+    $('timerLabel').textContent = 'Time since fault injected'; $('timer').textContent = ((S.now - st.lastFaultAt) / 1000).toFixed(1) + 's';
+  } else if (r0 && r0.faultToOffMs !== null) {
+    $('timerLabel').textContent = 'Fault → flag off (last)'; $('timer').textContent = (r0.faultToOffMs / 1000).toFixed(1) + 's';
+  } else { $('timerLabel').textContent = 'Time since fault injected'; $('timer').textContent = '–'; }
+
+  // Receipt (slides in once per rollback)
+  const rc = $('receipt');
+  if (st.phase === 'ROLLED_BACK' && r0) {
+    if (rc.dataset.id !== String(r0.verifiedAt)) {
+      rc.dataset.id = r0.verifiedAt; rc.classList.remove('show'); void rc.offsetWidth; rc.classList.add('show');
+      $('rtime').textContent = new Date(r0.verifiedAt).toLocaleString();
+      $('rbig').innerHTML = (r0.faultToOffMs ?? r0.detectToOffMs) / 1000 > 0 ? `${((r0.faultToOffMs ?? r0.detectToOffMs) / 1000).toFixed(1)}s<small>${r0.faultToOffMs !== null ? 'from fault to flag off' : 'from first bad check to flag off'}</small>` : '';
+      fetch('/receipts/' + r0.verifiedAt).then((r) => r.text()).then((t) => ($('rtext').textContent = t.split('\n').slice(1).join('\n')));
+    }
+  } else { rc.classList.remove('show'); rc.dataset.id = ''; }
+
+  // Ramp
+  const steps = [...P.ramp, 100];
+  $('ramp').innerHTML = steps.map((p, i) => {
+    let c = '';
+    if (st.phase === 'COMPLETE') c = 'done';
+    else if (i < st.stepIndex) c = 'done';
+    else if (i === st.stepIndex) c = st.phase === 'AWAITING_APPROVAL' ? 'wait' : st.phase === 'ROLLED_BACK' || st.phase === 'PAUSED' ? 'cut' : st.phase === 'RAMPING' ? 'cur' : '';
+    return `<div class="st ${c}"><div class="dot"></div><span>${p}%</span><small>${i === steps.length - 1 ? 'promote' : 'step ' + (i + 1)}</small></div>`;
+  }).join('');
+  $('nextstep').textContent = st.phase === 'AWAITING_APPROVAL' ? `→ ${steps[st.stepIndex + 1]}%` : '';
+
+  // Guardrails
+  $('reason').textContent = D ? `${D.action} · ${D.reason}` : st.lastReason;
+  const results = D?.results?.length ? D.results : null;
+  $('guards').innerHTML = P.guardrails.map((g) => {
+    const r = results?.find((x) => x.name === g.name);
+    const isPct = g.name.includes('rate');
+    const f = (v) => (v === null || v === undefined ? '–' : isPct ? pct(v, 2) : v.toFixed(3) + 's');
+    const streak = Array.from({ length: g.breachFor }, (_, i) => `<i class="${r && i < r.streak ? 'on' : ''}"></i>`).join('');
+    const rule = [g.maxAbsolute !== undefined ? `ceiling ${isPct ? pct(g.maxAbsolute, 0) : g.maxAbsolute + 's'}` : '', g.maxDeltaVsControl !== undefined ? `Δ ≤ ${isPct ? (g.maxDeltaVsControl * 100).toFixed(1) + 'pp' : g.maxDeltaVsControl + 's'}` : ''].filter(Boolean).join(' · ');
+    return `<div class="gr"><div class="h"><b>${g.name}</b><div class="streak" title="consecutive breaching checks">${streak}</div></div>
+      <div class="v"><span>control <b>${f(r?.control)}</b></span><span>one-tap <b class="t">${f(r?.treatment)}</b></span></div>
+      <div class="rule">${rule} · ${g.onBreach === 'rollback' ? 'auto-rollback' : 'pause & ask a human'} after ${g.breachFor}</div></div>`;
+  }).join('');
+  $('err').textContent = S.lastError ? 'last error: ' + S.lastError : '';
+
+  // Buttons: only what makes sense now.
+  const can = { start: st.phase === 'IDLE', approve: st.phase === 'AWAITING_APPROVAL', resume: ['ROLLED_BACK', 'PAUSED'].includes(st.phase), rollback: ['RAMPING', 'AWAITING_APPROVAL', 'PAUSED', 'COMPLETE'].includes(st.phase), reset: st.phase !== 'IDLE' };
+  for (const k of Object.keys(can)) $('b-' + k).disabled = !can[k];
+  $('faultbox').style.display = S.links.faultInjection ? '' : 'none';
+
+  // Audit trail
+  $('log').innerHTML = S.events.map((e) => `<div><span>${fmtT(e.ts)}</span><span class="ty ${e.type}">${e.type}</span><span>${describe(e)}</span></div>`).join('');
+
+  chart1(); chart2();
+}
+
+function describe(e) {
+  switch (e.type) {
+    case 'ALLOCATION_INTENT': return `set treatment → ${e.allocation}% (${e.cause})`;
+    case 'ALLOCATION_APPLIED': return `Flagsmith read-back: ${e.readBack}% ✓ (${e.attempts} attempt${e.attempts > 1 ? 's' : ''})`;
+    case 'ROLLBACK': case 'PAUSED': return e.reason;
+    case 'RECEIPT': return `receipt: ${(e.receipt.detectToOffMs / 1000).toFixed(1)}s detect→off`;
+    case 'HEALTH_REPORTED': return `Feature Health ${e.status} ${e.ok ? '✓' : '✗ ' + e.detail}`;
+    case 'NOTIFIED': return `notify: ${e.ok ? 'sent' : e.detail}`;
+    case 'APPROVED': return `${e.by}: ${e.from}% → ${e.to}%`;
+    case 'EXTERNAL_CHANGE': return `${e.changedBy} changed the flag (${e.source}) → ${e.allocation}%`;
+    case 'FAULT_INJECTED': return `${e.mode} ${e.rate ? '(' + e.rate + ')' : ''}`;
+    case 'AWAITING_APPROVAL': return `step ${e.step + 1} healthy at ${e.allocation}%`;
+    default: return e.by ? 'by ' + e.by : '';
+  }
+}
+
+// ---------- charts (hand-rolled SVG; no chart library) ----------
+function lineChart(svg, key, H, opts) {
+  const W = 900, L = 46, R = 8, T = 8, B = 22;
+  const pts = S.series.filter((p) => p.ts >= S.now - 6 * 60_000); // last 6 minutes
+  const gap = S.policy.checkIntervalMs * 3; // don't draw lines across gaps (e.g. Tripwire restarted)
+  if (pts.length < 2) { svg.innerHTML = ''; return; }
+  const t0 = pts[0].ts, t1 = pts[pts.length - 1].ts;
+  const x = (t) => L + ((t - t0) / Math.max(1, t1 - t0)) * (W - L - R);
+  const vals = pts.flatMap((p) => [p.values?.[key]?.control, p.values?.[key]?.treatment]).filter((v) => v !== null && v !== undefined);
+  const max = Math.max(opts.minMax, ...vals, opts.ceiling ?? 0) * 1.12;
+  const y = (v) => T + (1 - v / max) * (H - T - B);
+  const path = (variant) => {
+    let d = '', pen = false, prev = 0;
+    for (const p of pts) {
+      const v = p.values?.[key]?.[variant];
+      if (v === null || v === undefined || p.ts - prev > gap) pen = false;
+      prev = p.ts;
+      if (v === null || v === undefined) continue;
+      d += (pen ? 'L' : 'M') + x(p.ts).toFixed(1) + ' ' + y(v).toFixed(1); pen = true;
+    }
+    return d;
+  };
+  let g = '';
+  // treatment share as a faint step area (0–100% mapped to chart height)
+  if (opts.alloc) {
+    let d = `M${x(t0)} ${H - B}`;
+    for (const p of pts) d += `L${x(p.ts).toFixed(1)} ${(H - B - (p.allocation / 100) * (H - T - B) * 1.6).toFixed(1)}`;
+    d += `L${x(t1)} ${H - B}Z`;
+    g += `<path d="${d}" fill="color-mix(in srgb, var(--signal) 14%, transparent)" stroke="none"/>`;
+  }
+  // grid + axis
+  const ticks = 4;
+  for (let i = 0; i <= ticks; i++) {
+    const v = (max / 1.12) * (i / ticks);
+    g += `<g class="axis"><line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${opts.fmt(v)}</text></g>`;
+  }
+  g += `<g class="axis"><text x="${L}" y="${H - 4}">${fmtT(t0)}</text><text x="${W - R}" y="${H - 4}" text-anchor="end">${fmtT(t1)}</text></g>`;
+  if (opts.ceiling !== undefined) g += `<line x1="${L}" x2="${W - R}" y1="${y(opts.ceiling)}" y2="${y(opts.ceiling)}" stroke="var(--muted)" stroke-dasharray="4 4" stroke-width="1"/><text x="${W - R}" y="${y(opts.ceiling) - 6}" text-anchor="end" fill="var(--muted)" font-family="var(--mono)" font-size="11">ceiling ${opts.fmt(opts.ceiling)}</text>`;
+  // event markers
+  let lastLabelX = -1e9;
+  for (const e of [...S.events].reverse()) {
+    if (e.ts < t0 || !['FAULT_INJECTED', 'ROLLBACK', 'APPROVED', 'RESUMED', 'STARTED', 'EXTERNAL_CHANGE'].includes(e.type)) continue;
+    const c = e.type === 'ROLLBACK' || e.type === 'FAULT_INJECTED' || e.type === 'EXTERNAL_CHANGE' ? 'var(--signal)' : 'var(--ok)';
+    g += `<line x1="${x(e.ts)}" x2="${x(e.ts)}" y1="${T}" y2="${H - B}" stroke="${c}" stroke-width="1" opacity=".7"/>`;
+    if (opts.labels && x(e.ts) - lastLabelX > 90 && (lastLabelX = x(e.ts))) g += `<text x="${x(e.ts) + 5}" y="${T + 12}" fill="${c}" font-family="var(--mono)" font-size="11">${e.type === 'FAULT_INJECTED' ? 'fault ' + e.mode : e.type.toLowerCase().replace('_', ' ')}</text>`;
+  }
+  g += `<path d="${path('control')}" fill="none" stroke="var(--control)" stroke-width="2" stroke-linejoin="round"/>`;
+  g += `<path d="${path('treatment')}" fill="none" stroke="var(--signal)" stroke-width="2.6" stroke-linejoin="round"/>`;
+  svg.innerHTML = g;
+}
+const chart1 = () => lineChart($('c1'), 'booking_error_rate', 300, { minMax: 0.06, ceiling: S.policy.guardrails.find((g) => g.name === 'booking_error_rate')?.maxAbsolute, fmt: (v) => (v * 100).toFixed(0) + '%', alloc: true, labels: true });
+const chart2 = () => lineChart($('c2'), 'p95_latency_seconds', 130, { minMax: 0.5, fmt: (v) => v.toFixed(2) + 's' });
+
+// ---------- actions ----------
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 2600); }
+async function post(path, body) {
+  const token = localStorage.tw_token;
+  const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) });
+  const j = await res.json();
+  if (res.status === 401) { const t = prompt('Admin token'); if (t) { localStorage.tw_token = t; return post(path, body); } }
+  if (!res.ok) toast(j.error); else { S = j.state ? j : S; refresh(); }
+}
+document.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => post('/api/' + b.dataset.a, { by: 'dashboard' })));
+document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => { post('/api/fault', { mode: b.dataset.f, rate: b.dataset.f === 'errors' ? 0.2 : 1 }); toast(b.dataset.f === 'off' ? 'ClinicQ healed' : 'Fault injected into the one-tap flow'); }));
+
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

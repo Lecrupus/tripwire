@@ -41,6 +41,13 @@ export class Controller {
       healthWebhookUrl: cfg.healthWebhookUrl,
       dashboardUrl: cfg.flagsmithDashboardUrl,
     });
+    // Rebuild the chart from the audit log so a restart doesn't blank the UI.
+    let alloc = 0;
+    for (const e of this.log.events) {
+      if (e.type === 'ALLOCATION_APPLIED') alloc = e.readBack;
+      if (e.type === 'CHECK') this.series.push({ ts: e.ts, allocation: alloc, samples: e.samples, values: e.values, action: e.action });
+    }
+    this.series = this.series.slice(-720);
   }
 
   get state(): State {

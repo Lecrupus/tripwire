@@ -87,7 +87,10 @@ const server = createServer(async (req, res) => {
     // Flagsmith environment webhook: a human changed the flag in the dashboard → pause, don't fight.
     if (req.method === 'POST' && url.pathname === '/hooks/flagsmith') {
       const raw = await readBody(req);
-      if (!validSignature(raw, req.headers['x-flagsmith-signature'] as string | undefined)) return send(res, 401, { error: 'bad signature' });
+      if (!validSignature(raw, req.headers['x-flagsmith-signature'] as string | undefined)) {
+        console.warn('[tripwire] rejected Flagsmith webhook: bad signature');
+        return send(res, 401, { error: 'bad signature' });
+      }
       const body = JSON.parse(raw);
       const st = body?.data?.new_state;
       if (body?.event_type !== 'FLAG_UPDATED' || !st || st.identity || st.feature_segment) return send(res, 200, { ignored: true });
@@ -97,6 +100,7 @@ const server = createServer(async (req, res) => {
       const who = body.data.changed_by || 'someone';
       // Tripwire's own writes come back through this webhook too; they match the expected value and are ignored.
       const paused = await ctl.serial(async () => ctl.externalChange(allocation, st.enabled ?? null, who, 'flagsmith-webhook'));
+      console.log(`[tripwire] Flagsmith webhook: ${policy.flag} treatment=${allocation}% enabled=${st.enabled} by ${who} → ${paused ? 'PAUSED' : 'matches expected state'}`);
       return send(res, 200, { paused });
     }
 

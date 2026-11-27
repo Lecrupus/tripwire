@@ -15,6 +15,13 @@ x-flagsmith-env: &flagsmith-env
   TASK_RUN_METHOD: TASK_PROCESSOR
   PROMETHEUS_ENABLED: 'true'
   EXPERIMENTATION_ENABLED: 'true'
+  # Flagsmith blocks webhooks to private addresses (SSRF protection); allow only Tripwire.
+  SSRF_ALLOWED_HOSTS: tripwire.internal
+  # "Flagsmith on Flagsmith": the dashboard reads its own UI flags from THIS self-hosted instance.
+  # The bootstrap creates that environment (fixed key below) with `feature_health` enabled,
+  # which turns on the Feature Health UI (Unhealthy badges + reasons) in the self-hosted dashboard.
+  FLAGSMITH_ON_FLAGSMITH_API_URL: ${FLAGSMITH_DASHBOARD_URL:-http://localhost:8000}/api/v1/
+  FLAGSMITH_ON_FLAGSMITH_API_KEY: ${FOF_ENVIRONMENT_KEY:-tripwireDashboardFlags}
 
 volumes:
   pgdata:
@@ -79,6 +86,7 @@ services:
       FLAGSMITH_ADMIN_EMAIL: ${FLAGSMITH_ADMIN_EMAIL:-admin@clinicq.local}
       FLAGSMITH_ADMIN_PASSWORD: ${FLAGSMITH_ADMIN_PASSWORD:-change-me-Tripwire-2026}
       TRIPWIRE_BOOTSTRAP: /config/bootstrap.json
+      FOF_ENVIRONMENT_KEY: ${FOF_ENVIRONMENT_KEY:-tripwireDashboardFlags}
     volumes:
       - ./scripts:/scripts:ro
       - tripwire-config:/config
