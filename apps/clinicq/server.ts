@@ -73,7 +73,29 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const jitter = () => 60 + Math.random() * 90 + (Math.random() < 0.05 ? 250 : 0);
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '4kb' }));
+
+// ---- public exposure guard ----
+// ClinicQ can be shared with real patients through a Cloudflare tunnel. Cloudflare adds Cf-Connecting-Ip to every
+// request it forwards, and a visitor cannot remove it, so its presence marks a request as coming from the internet.
+// Internet visitors get the booking page and its API only: never fault injection or metrics, and a per-visitor
+// booking limit so one person cannot flood the "real traffic" numbers.
+const publicIp = (req: express.Request) => req.get('cf-connecting-ip');
+const bookings = new Map<string, number[]>();
+app.use((req, res, next) => {
+  const ip = publicIp(req);
+  if (!ip) return next();
+  if (req.path.startsWith('/admin') || req.path === '/metrics') return res.status(404).end();
+  if (req.method === 'POST' && req.path === '/api/book') {
+    const now = Date.now();
+    const recentForIp = (bookings.get(ip) ?? []).filter((t) => now - t < 60_000);
+    if (recentForIp.length >= 20) return res.status(429).json({ error: 'too many bookings from your connection; wait a minute' });
+    recentForIp.push(now);
+    bookings.set(ip, recentForIp);
+    if (bookings.size > 10_000) bookings.clear();
+  }
+  next();
+});
 app.use(express.static(join(import.meta.dirname, 'public')));
 
 app.get('/api/doctors', (_req, res) => res.json({ doctors: DOCTORS, slots: SLOTS }));
@@ -86,7 +108,8 @@ app.get('/api/variant', async (req, res) => {
 
 app.post('/api/book', async (req, res) => {
   const started = performance.now();
-  const source = req.get('x-traffic-source') === 'synthetic' ? 'synthetic' : 'real';
+  // Internet visitors are always "real", even if they send the generator's header.
+  const source = !publicIp(req) && req.get('x-traffic-source') === 'synthetic' ? 'synthetic' : 'real';
   const { patientId, doctorId, slot } = req.body ?? {};
   if (!/^[\w-]{3,64}$/.test(String(patientId)) || !DOCTORS.some((d) => d.id === doctorId)) {
     return res.status(400).json({ error: 'bad request' });
