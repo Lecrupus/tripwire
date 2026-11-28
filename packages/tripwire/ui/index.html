@@ -160,8 +160,8 @@
   <section class="main">
     <div class="nums">
       <div class="num"><small>Treatment share (Flagsmith, verified)</small><b class="t mono" id="alloc">–</b></div>
-      <div class="num"><small>Booking errors · control</small><b class="mono" id="ec">–</b></div>
-      <div class="num"><small>Booking errors · one-tap (new)</small><b class="t mono" id="et">–</b></div>
+      <div class="num"><small id="ecLabel">Errors · control</small><b class="mono" id="ec">–</b></div>
+      <div class="num"><small id="etLabel">Errors · new variant</small><b class="t mono" id="et">–</b></div>
       <div class="num"><small id="timerLabel">Time since fault injected</small><b class="mono timer" id="timer">–</b></div>
     </div>
 
@@ -172,12 +172,12 @@
     </div>
 
     <div class="chart">
-      <h2>booking_error_rate · per variant · 60s window</h2>
-      <div class="legend"><span><i class="k" style="background:var(--control)"></i>control (3-step)</span><span><i class="k" style="background:var(--signal)"></i>treatment (one-tap)</span><span><i class="k dash"></i>ceiling</span><span><i class="k" style="background:color-mix(in srgb,var(--signal) 22%,transparent);height:10px"></i>treatment share %</span></div>
+      <h2 id="c1Title">error rate · per variant</h2>
+      <div class="legend"><span><i class="k" style="background:var(--control)"></i>control (current)</span><span><i class="k" style="background:var(--signal)"></i>treatment (new)</span><span><i class="k dash"></i>ceiling</span><span><i class="k" style="background:color-mix(in srgb,var(--signal) 22%,transparent);height:10px"></i>treatment share %</span></div>
       <svg id="c1" viewBox="0 0 900 300" role="img" aria-label="Error rate per variant over time"></svg>
     </div>
     <div class="chart">
-      <h2>p95 booking latency · seconds</h2>
+      <h2 id="c2Title">p95 latency · seconds</h2>
       <svg id="c2" viewBox="0 0 900 130" role="img" aria-label="p95 latency per variant over time"></svg>
     </div>
     <div>
@@ -242,7 +242,11 @@ function render() {
   $('alloc').textContent = st.expectedAllocation + '%' + (st.pendingAllocation !== null ? ' …' : '');
 
   const last = S.series[S.series.length - 1];
-  const er = last?.values?.booking_error_rate;
+  // The first guardrail is charted as a rate, the second as seconds: names come from the policy, so any app's dashboard works.
+  const [G0, G1] = P.guardrails.map((g) => g.name);
+  $('ecLabel').textContent = `${G0.replaceAll('_', ' ')} · control`; $('etLabel').textContent = `${G0.replaceAll('_', ' ')} · new variant`;
+  $('c1Title').textContent = `${G0} · per variant · ${P.window ?? ''} window`; if (G1) $('c2Title').textContent = `${G1} · per variant`;
+  const er = last?.values?.[G0];
   $('ec').textContent = pct(er?.control);
   // At 0% nobody is on treatment: the window only holds leftovers from before the rollback, so show no number.
   $('et').textContent = st.expectedAllocation ? pct(er?.treatment) : '–';
@@ -375,11 +379,12 @@ function lineChart(svg, key, H, opts) {
   let freeUntil = W - R; // labels may use x < freeUntil
   for (const e of S.events) {
     if (e.ts < t0 || !['FAULT_INJECTED', 'ROLLBACK', 'APPROVED', 'RESUMED', 'STARTED', 'EXTERNAL_CHANGE'].includes(e.type)) continue;
-    const c = e.type === 'ROLLBACK' || e.type === 'FAULT_INJECTED' || e.type === 'EXTERNAL_CHANGE' ? 'var(--signal)' : 'var(--ok)';
+    const healed = e.type === 'FAULT_INJECTED' && e.mode === 'off';
+    const c = !healed && (e.type === 'ROLLBACK' || e.type === 'FAULT_INJECTED' || e.type === 'EXTERNAL_CHANGE') ? 'var(--signal)' : 'var(--ok)';
     const ex = x(e.ts);
     g += `<line x1="${ex}" x2="${ex}" y1="${T}" y2="${H - B}" stroke="${c}" stroke-width="1" opacity=".7"/>`;
     if (!opts.labels) continue;
-    const text = e.type === 'FAULT_INJECTED' ? 'fault ' + e.mode : e.type.toLowerCase().replace('_', ' ');
+    const text = healed ? 'healed' : e.type === 'FAULT_INJECTED' ? 'fault ' + e.mode : e.type.toLowerCase().replace('_', ' ');
     const w = text.length * 7 + 10; // 11px mono ≈ 7px per character
     const label = (lx, anchor) => `<text x="${lx}" y="${T + 12}" text-anchor="${anchor}" fill="${c}" font-family="var(--mono)" font-size="11">${text}</text>`;
     if (ex + w <= freeUntil) { g += label(ex + 5, 'start'); freeUntil = ex - 2; }
@@ -389,8 +394,8 @@ function lineChart(svg, key, H, opts) {
   g += `<path d="${path('treatment')}" fill="none" stroke="var(--signal)" stroke-width="2.6" stroke-linejoin="round"/>`;
   svg.innerHTML = g;
 }
-const chart1 = () => lineChart($('c1'), 'booking_error_rate', 300, { minMax: 0.06, ceiling: S.policy.guardrails.find((g) => g.name === 'booking_error_rate')?.maxAbsolute, fmt: (v) => +(v * 100).toFixed(1) + '%', alloc: true, labels: true });
-const chart2 = () => lineChart($('c2'), 'p95_latency_seconds', 130, { minMax: 0.5, fmt: (v) => v.toFixed(2) + 's' });
+const chart1 = () => lineChart($('c1'), S.policy.guardrails[0].name, 300, { minMax: 0.06, ceiling: S.policy.guardrails[0].maxAbsolute, fmt: (v) => +(v * 100).toFixed(1) + '%', alloc: true, labels: true });
+const chart2 = () => S.policy.guardrails[1] && lineChart($('c2'), S.policy.guardrails[1].name, 130, { minMax: 0.5, fmt: (v) => v.toFixed(2) + 's' });
 
 // ---------- actions ----------
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 2600); }

@@ -44,6 +44,7 @@ function snapshot() {
       flag: policy.flag,
       environment: policy.environment,
       ramp: policy.ramp,
+      window: policy.window,
       checkIntervalMs: policy.checkIntervalMs,
       stepMinDurationMs: policy.stepMinDurationMs,
       minSamplesPerVariant: policy.minSamplesPerVariant,

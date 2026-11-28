@@ -114,7 +114,7 @@ export function reduce(s: State, e: TripwireEvent, ramp: number[]): State {
     case 'EXTERNAL_CHANGE':
       return { ...s, expectedAllocation: e.allocation ?? s.expectedAllocation };
     case 'FAULT_INJECTED':
-      return { ...s, lastFaultAt: e.rate > 0 ? e.ts : null };
+      return { ...s, lastFaultAt: e.mode !== 'off' && e.rate > 0 ? e.ts : null }; // healing is not a fault
     default:
       return s;
   }

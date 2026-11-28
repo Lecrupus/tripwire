@@ -219,3 +219,10 @@ test('event log: replaying the file after a "crash" restores the same state, tor
   assert.equal(b.state.pendingAllocation, 0);
   assert.deepEqual(b.state, a.state);
 });
+
+test('healing the app (fault mode off) is not recorded as a fault', () => {
+  const s1 = reduce(initialState(), { ts: 1000, type: 'FAULT_INJECTED', mode: 'errors', rate: 0.2 }, [10]);
+  assert.equal(s1.lastFaultAt, 1000);
+  const s2 = reduce(s1, { ts: 2000, type: 'FAULT_INJECTED', mode: 'off', rate: 0.2 }, [10]);
+  assert.equal(s2.lastFaultAt, null);
+});
