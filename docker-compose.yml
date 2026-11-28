@@ -27,6 +27,7 @@ volumes:
   pgdata:
   tripwire-state:
   tripwire-config:
+  tripwire-pharmacy-state:
 
 services:
   postgres:
@@ -122,6 +123,49 @@ services:
       - ./apps/traffic-gen:/app:ro
     depends_on:
       - clinicq
+
+  # ---- second app (reuse demo): `docker compose --profile second-app up -d` ----
+  # A Python pharmacy service behind its own flag, watched by a second Tripwire with its own policy file.
+  pharmacy:
+    profiles: [second-app]
+    build: ./examples/pharmacy
+    restart: unless-stopped
+    environment:
+      FLAGSMITH_SDK_URL: http://flagsmith:8000/api/v1/
+      TRIPWIRE_BOOTSTRAP: /config/bootstrap.json
+      LOAD_RPS: ${PHARMACY_RPS:-20}
+    volumes:
+      - tripwire-config:/config:ro
+    ports:
+      - 8001:8001
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+
+  tripwire-pharmacy:
+    profiles: [second-app]
+    build: ./packages/tripwire
+    restart: unless-stopped
+    environment:
+      TRIPWIRE_POLICY: /policy/tripwire.yaml
+      TRIPWIRE_STATE: /state/events.jsonl
+      TRIPWIRE_BOOTSTRAP: /config/bootstrap.json
+      FLAGSMITH_API_URL: http://flagsmith:8000/api/v1
+      FLAGSMITH_DASHBOARD_URL: ${FLAGSMITH_DASHBOARD_URL:-http://localhost:8000}
+      PROMETHEUS_URL: http://prometheus:9090
+      CHAOS_URL: http://pharmacy:8001/admin/chaos
+      TRIPWIRE_PUBLIC_URL: http://localhost:7071
+    volumes:
+      - ./examples/pharmacy/tripwire.pharmacy.yaml:/policy/tripwire.yaml:ro
+      - tripwire-config:/config:ro
+      - tripwire-pharmacy-state:/state
+    ports:
+      - 7071:7070
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      prometheus:
+        condition: service_started
 
   prometheus:
     image: prom/prometheus:v3.5.0

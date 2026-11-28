@@ -1,0 +1,29 @@
+# The second Tripwire instance: same image, different policy file. Nothing else changes.
+# Compare with ../../tripwire.yaml: only the flag, the metric names and the guardrail list differ.
+
+flag: fast_refill
+environment: production
+treatment_value: treatment
+
+ramp: [10, 25, 50]
+check_interval: 5s
+step_min_duration: 120s
+window: 60s
+confirm_window: 20s
+
+sample_query: sum(increase(refill_requests_total{variant="$VARIANT"}[$WINDOW]))
+min_samples_per_variant: 60
+
+guardrails:
+  - name: refill_error_rate
+    query: (sum(rate(refill_requests_total{outcome="error",variant="$VARIANT"}[$WINDOW])) or vector(0)) / sum(rate(refill_requests_total{variant="$VARIANT"}[$WINDOW]))
+    max_absolute: 0.05
+    max_delta_vs_control: 0.03
+    breach_for: 2
+    on_breach: rollback
+
+  - name: p95_refill_seconds
+    query: histogram_quantile(0.95, sum by (le) (rate(refill_seconds_bucket{variant="$VARIANT"}[$WINDOW])))
+    max_delta_vs_control: 0.3
+    breach_for: 3
+    on_breach: pause_and_ask

@@ -1,0 +1,7 @@
+PASS    64s  second Tripwire ramped fast_refill to 10% and sees HEALTHY (all guardrails within limits)
+PASS    96s  rolled back automatically 30.5s after the fault: refill_error_rate: treatment 0.0913 > ceiling 0.05; Δ vs control 0.0851 > 0.03 for 2/2 checks
+PASS    96s  Flagsmith reads fast_refill treatment allocation = 0%
+PASS    96s  Flagsmith Feature Health marks fast_refill Unhealthy
+PASS    96s  ClinicQ's Tripwire untouched (still ROLLED_BACK)
+
+ALL PASS: same Tripwire image, second app, only a new policy file

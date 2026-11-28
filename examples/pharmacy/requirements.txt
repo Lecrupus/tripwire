@@ -1,0 +1,2 @@
+flagsmith==6.7.0
+prometheus-client==0.26.0

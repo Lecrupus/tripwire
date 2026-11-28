@@ -70,18 +70,20 @@ async function main() {
   const project = results<any>(await call('GET', `/projects/?organisation=${org.id}`)).find((p) => p.name === PROJECT) ?? (await call('POST', '/projects/', { name: PROJECT, organisation: org.id }));
   const env = results<any>(await call('GET', `/environments/?project=${project.id}`)).find((e) => e.name === ENV) ?? (await call('POST', '/environments/', { name: ENV, project: project.id }));
 
-  // 3. Multivariate flag: value "control" by default, option "treatment" starting at 0%.
-  let feature = results<any>(await call('GET', `/projects/${project.id}/features/?search=${FLAG}`)).find((f) => f.name === FLAG);
-  if (!feature) {
-    feature = await call('POST', `/projects/${project.id}/features/`, {
-      name: FLAG,
+  // 3. Multivariate flags: value "control" by default, option "treatment" starting at 0%.
+  //    fast_refill belongs to the second sample service (examples/pharmacy, compose profile "second-app").
+  const mvFlag = async (name: string, description: string) =>
+    results<any>(await call('GET', `/projects/${project.id}/features/?search=${name}`)).find((f) => f.name === name) ??
+    (await call('POST', `/projects/${project.id}/features/`, {
+      name,
       type: 'MULTIVARIATE',
       initial_value: 'control',
       default_enabled: true,
-      description: 'One-tap appointment booking (new flow). Guarded by Tripwire: do not widen by hand.',
+      description,
       multivariate_options: [{ type: 'unicode', string_value: 'treatment', default_percentage_allocation: 0 }],
-    });
-  }
+    }));
+  const feature = await mvFlag(FLAG, 'One-tap appointment booking (new flow). Guarded by Tripwire: do not widen by hand.');
+  await mvFlag('fast_refill', 'Pharmacy: skip the pharmacist queue for repeat prescriptions (new flow). Guarded by a second Tripwire.');
 
   // 4. Organisation master API key for Tripwire (Authorization: Api-Key ...).
   const key = await call('POST', `/organisations/${org.id}/master-api-keys/`, { name: `tripwire-${Date.now()}`, is_admin: true });
