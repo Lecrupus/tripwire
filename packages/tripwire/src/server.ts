@@ -98,9 +98,14 @@ const server = createServer(async (req, res) => {
       const mv = (st.multivariate_feature_state_values ?? []).find((v: any) => String(v.multivariate_feature_option?.value) === policy.treatmentValue);
       const allocation = mv ? Number(mv.percentage_allocation) : null;
       const who = body.data.changed_by || 'someone';
-      // Tripwire's own writes come back through this webhook too; they match the expected value and are ignored.
-      const paused = await ctl.serial(async () => ctl.externalChange(allocation, st.enabled ?? null, who, 'flagsmith-webhook'));
-      console.log(`[tripwire] Flagsmith webhook: ${policy.flag} treatment=${allocation}% enabled=${st.enabled} by ${who} → ${paused ? 'PAUSED' : 'matches expected state'}`);
+      // Flagsmith delivers webhooks asynchronously (task processor), so a payload can be STALE:
+      // e.g. the webhook for Tripwire's own rollback to 0% can arrive after Tripwire already resumed at 10%.
+      // The payload is only a trigger + attribution; the decision uses the LIVE state read from Flagsmith.
+      const paused = await ctl.serial(async () => {
+        const live = await ctl.fs.read();
+        return ctl.externalChange(live.treatmentAllocation, live.enabled, who, 'flagsmith-webhook');
+      });
+      console.log(`[tripwire] Flagsmith webhook: ${policy.flag} payload treatment=${allocation}% by ${who} → ${paused ? 'PAUSED (live state differs)' : 'live state matches expected'}`);
       return send(res, 200, { paused });
     }
 

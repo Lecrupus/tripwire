@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-11-28T00:49:29.010Z",
+  "runs": [
+    {
+      "scenario": "slow_burn",
+      "expect": "ROLLBACK",
+      "outcome": "ROLLBACK",
+      "correct": true,
+      "faultAt": 1795826594048,
+      "outcomeAt": 1795826666713,
+      "faultToActionS": 72.665,
+      "failedTreatmentBookings": 7,
+      "treatmentFailuresPerMinute": 5.523313426374543,
+      "aggregateMaxErrorRate": 0.02224694104560623,
+      "aggregateAlertWouldFire": false
+    },
+    {
+      "scenario": "slow_burn",
+      "expect": "ROLLBACK",
+      "outcome": "PAUSE",
+      "correct": false,
+      "faultAt": 1795826968988,
+      "outcomeAt": 1795826968998,
+      "faultToActionS": 0.01,
+      "failedTreatmentBookings": null,
+      "treatmentFailuresPerMinute": null,
+      "aggregateMaxErrorRate": 0.011135857461024497,
+      "aggregateAlertWouldFire": false
+    }
+  ]
+}

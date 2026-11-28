@@ -18,6 +18,8 @@ interface Scenario {
 }
 
 const scale = Number(process.argv[2] ?? 1);
+const only = process.argv[3] ? new Set(process.argv[3].split(',')) : null; // rerun a subset, merge into results/bench.json
+let runId = 0; // background injectors stop as soon as their run is over
 mkdirSync('results', { recursive: true });
 const restartTripwire = () => execFileSync('docker', ['compose', 'restart', 'tripwire'], { stdio: 'ignore' });
 
@@ -28,8 +30,10 @@ const scenarios: Scenario[] = [
   {
     name: 'slow_burn', description: 'failure rate creeps 1% → 6% over 2 min', expect: 'ROLLBACK', runs: 4, observeMs: 200_000,
     inject: async () => {
+      const mine = runId;
       void (async () => {
         for (const r of [0.01, 0.02, 0.03, 0.04, 0.05, 0.06]) {
+          if (runId !== mine) return; // v1 bug: without this, a sleeping injector leaked faults into the NEXT run
           const s = await state();
           if (s.state.phase === 'ROLLED_BACK') return;
           await tw('fault', { mode: 'errors', rate: r }).catch(() => {});
@@ -73,9 +77,10 @@ interface Run {
 }
 
 const runs: Run[] = [];
-const total = scenarios.reduce((a, s) => a + Math.max(1, Math.round(s.runs * scale)), 0);
+const active = scenarios.filter((s) => !only || only.has(s.name));
+const total = active.reduce((a, s) => a + Math.max(1, Math.round(s.runs * scale)), 0);
 let i = 0;
-for (const sc of scenarios) {
+for (const sc of active) {
   for (let k = 0; k < Math.max(1, Math.round(sc.runs * scale)); k++) {
     i++;
     console.log(`[${i}/${total}] ${sc.name} #${k + 1}: ${sc.description}`);
@@ -113,11 +118,19 @@ for (const sc of scenarios) {
     };
     runs.push(run);
     console.log(`   → ${outcome}${run.faultToActionS ? ` in ${run.faultToActionS.toFixed(1)}s` : ''}${run.correct ? '' : `  (expected ${sc.expect})`} · failed one-tap bookings ${run.failedTreatmentBookings ?? '-'} · aggregate max ${aggMax === null ? '-' : (aggMax * 100).toFixed(1) + '%'}`);
+    runId++;
     await chaos('off');
-    writeFileSync('results/bench.json', JSON.stringify({ generatedAt: new Date().toISOString(), runs }, null, 2));
+    writeFileSync(only ? 'results/bench-rerun.json' : 'results/bench.json', JSON.stringify({ generatedAt: new Date().toISOString(), runs }, null, 2));
   }
 }
 await tw('reset').catch(() => {});
+if (only && existsSync('results/bench.json')) {
+  // merge: replace the rerun scenarios' runs in the full result set
+  const prev: Run[] = JSON.parse(readFileSync('results/bench.json', 'utf8')).runs;
+  runs.splice(0, runs.length, ...prev.filter((r) => !only.has(r.scenario)), ...runs);
+  runs.sort((a, b) => scenarios.findIndex((s) => s.name === a.scenario) - scenarios.findIndex((s) => s.name === b.scenario));
+  writeFileSync('results/bench.json', JSON.stringify({ generatedAt: new Date().toISOString(), rerun: [...only], runs }, null, 2));
+}
 
 // ---------- EVAL.md ----------
 const med = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : NaN; };
@@ -177,6 +190,12 @@ ${aa ? `
 - The time from a fault to the action includes the ${'60s'} metrics window filling up. A shorter window detects faster but is noisier: that is a policy trade-off (see thresholds).
 - The \`crash\` scenario restarts the container. It does not kill it mid-API-call. The JSONL replay plus pending-allocation recovery is unit-tested separately (\`packages/tripwire/test\`).
 - Segment-specific rollback is not implemented. Tripwire acts on the environment-level allocation.
+- **Harness bug found and fixed:** in the first full run, the \`slow_burn\` injector kept sleeping after its run ended and injected faults
+  into the following runs. That made 3 of 4 \`blip\` runs look like false rollbacks, and some slow-burn runs "roll back" in 2 s.
+  Those scenarios were re-run with a per-run cancellation token.
+- **Product bug found by this benchmark and fixed:** Flagsmith delivers webhooks asynchronously, so the webhook for Tripwire's
+  own rollback (0%) could arrive after a quick reset/resume to 10%. Tripwire read it as a human edit and paused. Fix: webhooks
+  only trigger a re-check; the decision uses the live state read from Flagsmith (\`server.ts\` \`/hooks/flagsmith\`). The contaminated raw data is kept in [\`results/bench-v1-contaminated.json\`](results/bench-v1-contaminated.json).
 `;
 writeFileSync('EVAL.md', md);
 console.log('\nwrote EVAL.md and results/bench.json');
