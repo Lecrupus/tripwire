@@ -43,6 +43,31 @@ specific human MTTR. That depends on the team, so the per-minute cost is reporte
 
 `max_delta_vs_control` values come from an A/A run (20 min, 0 false actions); see [docs/thresholds.md](docs/thresholds.md).
 
+## Backtest fidelity
+
+`tripwire backtest` replays a policy over Prometheus history with the same `evaluate()` the live controller runs, so teams can see
+what it would have done before handing it a real flag. To check the replay is faithful, `node scripts/backtest-validate.ts` replayed
+every run above from the moment its rollout started (taken from Tripwire's own audit log) and compared the first would-be action with
+the live outcome: **same decision in 31/31 runs** (including the one false blip rollback, which the replay
+also flags). Median timing difference 3.1 s, max 4.9 s: the replay checks on its own 5 s grid.
+Raw data: [`results/backtest-validation.json`](results/backtest-validation.json).
+
+## Reuse on a second app
+
+[`examples/pharmacy`](examples/pharmacy): a Python service (official `flagsmith` Python SDK, flag `fast_refill`, metric
+`refill_requests_total`) guarded by a second Tripwire container from the same image, configured only by its own policy file.
+`node scripts/prove-reuse.ts` (one run, 20 req/s synthetic load):
+
+```
+PASS    64s  second Tripwire ramped fast_refill to 10% and sees HEALTHY (all guardrails within limits)
+PASS    96s  rolled back automatically 30.5s after the fault: refill_error_rate: treatment 0.0913 > ceiling 0.05; Δ vs control 0.0851 > 0.03 for 2/2 checks
+PASS    96s  Flagsmith reads fast_refill treatment allocation = 0%
+PASS    96s  Flagsmith Feature Health marks fast_refill Unhealthy
+PASS    96s  ClinicQ's Tripwire untouched (still ROLLED_BACK)
+
+ALL PASS: same Tripwire image, second app, only a new policy file
+```
+
 ## Honest caveats
 
 - Synthetic traffic on one machine. The fault is injected (`/admin/chaos` in ClinicQ). It does not come from a real bug.

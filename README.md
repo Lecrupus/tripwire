@@ -7,7 +7,7 @@ Open source (MIT) · runs next to your self-hosted Flagsmith · one `docker comp
 
 ![Tripwire rolling back a bad release](docs/img/rollback.png)
 
-**Demo video:** ⟨YouTube link⟩ · **Proof:** `node scripts/prove.ts` → 9/9 PASS · **Evaluation:** [EVAL.md](EVAL.md) (31 live runs)
+**Demo video:** ⟨YouTube link⟩ · **Proof:** `node scripts/prove.ts` → 9/9 PASS · **Evaluation:** [EVAL.md](EVAL.md) (31 live runs) · **Backtest** reproduces the live decision in 31/31 runs · **Second app** (Python) guarded with only a new policy file
 
 ---
 
@@ -21,6 +21,11 @@ The night-shift receptionist finds out the next morning.
 - LaunchDarkly automates this as [guarded rollouts](https://launchdarkly.com/docs/home/releases/managing-guarded-rollouts), on enterprise plans.
 - Flagsmith's own guidance on [automatic rollback](https://www.flagsmith.com/blog/automatic-rollback) is that your monitoring marks a feature unhealthy and *your own automation* calls the API.
 - There was no open-source version of that automation for self-hosted Flagsmith. **Tripwire is that automation.**
+
+**What's new here.** Guarded rollouts exist, but only as a paid feature of a closed platform. Tripwire brings them to open-source Flagsmith and adds three things:
+1. **Trust before control.** `tripwire backtest` replays your policy over the metrics you already have, with the same decision function the live controller runs, and writes nothing. You see what it *would* have done before you give it a real flag.
+2. **Evidence, not just an alert.** Every rollback produces a receipt (what breached, which rule, how many users were exposed, how fast, and how to undo it), and Flagsmith itself shows the feature as Unhealthy, so the next CI deploy can refuse to ship on top of it.
+3. **One contract.** Any app in any language that labels its metrics with the Flagsmith variant can be guarded. We show it with a second, unrelated Python service.
 
 ## What it does
 
@@ -76,7 +81,33 @@ CLI: `docker compose exec tripwire tripwire status` (or `node packages/tripwire/
 ### Use it with your own app
 1. Label your request metrics with the variant the user got from Flagsmith (`variant="control"|"treatment"`). That's the only contract.
 2. Write a `tripwire.yaml` for your flag: ramp, PromQL guardrails with `$VARIANT`/`$WINDOW`, and thresholds (calibrate them with `scripts/aa.ts`).
-3. Run the `tripwire` container with `FLAGSMITH_API_URL`, `FLAGSMITH_API_KEY` (master key), `FLAGSMITH_ENVIRONMENT_KEY`, `FLAGSMITH_PROJECT_ID`, `PROMETHEUS_URL` and the Feature Health webhook URL.
+3. **Backtest it first** (below): see what the policy would have done on your real history.
+4. Run the `tripwire` container with `FLAGSMITH_API_URL`, `FLAGSMITH_API_KEY` (master key), `FLAGSMITH_ENVIRONMENT_KEY`, `FLAGSMITH_PROJECT_ID`, `PROMETHEUS_URL` and the Feature Health webhook URL.
+
+**Worked example: a second, unrelated app.** [`examples/pharmacy`](examples/pharmacy) is a Python repeat-prescription service using the
+official `flagsmith` Python SDK, its own flag (`fast_refill`) and its own metric names (`refill_requests_total`). It is guarded by a second
+Tripwire container (same image), configured only by [`tripwire.pharmacy.yaml`](examples/pharmacy/tripwire.pharmacy.yaml):
+
+```bash
+docker compose --profile second-app up -d   # pharmacy on :8001, its Tripwire on :7071
+node scripts/prove-reuse.ts                 # start → fault → automatic rollback → Flagsmith 0% + Unhealthy
+```
+
+Result: ALL PASS, rolled back 30.5 s after the fault ([results/reuse.log](results/reuse.log)). ClinicQ's Tripwire was untouched.
+
+### Try it on your history first: `tripwire backtest`
+
+```bash
+node packages/tripwire/src/cli.ts backtest --from -2h            # or --from 2026-11-28T02:35:56Z --to ... ; --json for raw output
+```
+
+It replays `tripwire.yaml` over Prometheus history with the **same `evaluate()`** the live controller uses, and writes nothing to
+Flagsmith. Output: a timeline of decisions and every rollback or pause the policy would have triggered. Use it to answer
+"would this have caught last Tuesday's incident?" and "how often would it have fired on a normal day?" before you hand over a real flag.
+
+Is the replay faithful? `node scripts/backtest-validate.ts` replays every benchmark run and compares it with what the live controller
+actually did: **same decision in 31/31 runs**, median timing difference 3.1 s (the replay's 5 s check grid)
+([results/backtest-validation.json](results/backtest-validation.json)).
 
 ## `tripwire.yaml`
 
@@ -111,7 +142,9 @@ guardrails:
 - **Evaluation:** [EVAL.md](EVAL.md): 31 live runs over 7 scenarios (healthy, 20% and 5% failures, slow burn, one-off blip, latency, crash).
   Detection **18/18**, false actions on healthy/blip runs **1/10** (one blip run rolled back; cause and trade-off in EVAL.md), latency regressions paused 3/3, median fault → flag verified off **23.1 s** (20% failures). A conventional aggregate alert (> 5% for 2 min) fired in **0 of 21** fault runs.
 - **Thresholds are measured, not guessed:** [docs/thresholds.md](docs/thresholds.md) (A/A run, mean + 3σ).
-- **Unit tests:** 18 tests on the pure decision function and the event-sourced state (`cd packages/tripwire && npm test`).
+- **Backtest is faithful:** replaying all 31 runs gives the same decision as the live controller in **31/31** ([results/backtest-validation.json](results/backtest-validation.json)).
+- **Reuse:** a second app in another language, guarded with only a new policy file: `node scripts/prove-reuse.ts` → ALL PASS ([results/reuse.log](results/reuse.log)).
+- **Unit tests:** 22 tests on the pure decision function, the event-sourced state and the backtest (`cd packages/tripwire && npm test`).
 - **Audit trail:** every decision and action is appended to a JSONL log, served at `/api/events`. Sample: [examples/events.sample.jsonl](examples/events.sample.jsonl).
 
 ## Built for Track 03
@@ -120,14 +153,14 @@ guardrails:
 |---|---|
 | Self-hosted Flagsmith | Ships the official self-hosted Flagsmith in its compose file and bootstraps it in one command. Found and worked around 3 self-hosted gotchas ([notes](docs/flagsmith-api-notes.md)). |
 | Integrations & plugins | Prometheus/PromQL → Flagsmith Feature Health. Flagsmith webhooks → Tripwire. Discord webhook receipts (optional, `NOTIFY_WEBHOOK_URL`). GitHub Action. |
-| Developer tools | Live UI, `tripwire` CLI, CI gate, Agent Skill for the Flagsmith CLI |
-| Easy for others to reuse | A policy file plus one metric label. Works for any app and any multivariate flag. |
+| Developer tools | Live UI, `tripwire` CLI, `tripwire backtest`, CI gate, Agent Skill for the Flagsmith CLI |
+| Easy for others to reuse | A policy file plus one metric label. Shown, not claimed: a second app in Python (`examples/pharmacy`) is guarded by the same image with only a new policy file. |
 
 Also entered: **Track 04** with [`skills/flagsmith-guarded-rollout`](skills/flagsmith-guarded-rollout/SKILL.md) (Flagsmith CLI only, confirms every production change).
 
 ## What bit us (and an upstream report)
 
-- `PATCH` on a feature state returns 200 but **silently ignores the allocation change**. Tripwire uses `PUT` and verifies every write. Issue draft: [docs/upstream-issue.md](docs/upstream-issue.md) ⟨link once filed⟩.
+- `PATCH` on a feature state returns 200 but **silently ignores the allocation change**. Tripwire uses `PUT` and verifies every write. Issue draft: [docs/upstream-issue.md](docs/upstream-issue.md).
 - Feature Health badges are hidden on self-hosted until the dashboard's own `feature_health` flag is on. Solved by pointing Flagsmith-on-Flagsmith at the same instance.
 - Webhooks to private addresses are blocked (SSRF). Solved with `SSRF_ALLOWED_HOSTS`.
 - Right after a rollback, resuming re-triggered a rollback from stale window data. Fixed with a warm-up rule (unit-tested).

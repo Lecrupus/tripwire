@@ -12,11 +12,27 @@ Read this before the demo. Every question below has come up for projects like th
 | `src/flagsmith.ts` | Admin API client. `setTreatmentAllocation` = read → PUT → read back, retry ×3. Feature Health webhook. | read-back exists because PATCH silently no-ops |
 | `src/prom.ts` | Renders `$VARIANT`/`$WINDOW` into PromQL, queries both variants. | `NaN` (0/0) → `null` = "no data", never "0% errors" |
 | `src/server.ts` | HTTP API, UI, `/hooks/flagsmith` (HMAC-verified), receipts. | |
-| `src/cli.ts` | `tripwire status/approve/resume/…` and `tripwire gate` (CI, Flagsmith-only). | |
+| `src/cli.ts` | `tripwire status/approve/resume/…`, `tripwire gate` (CI, Flagsmith-only), `tripwire backtest`. | |
+| `src/backtest.ts` | Replays a policy over Prometheus history: range queries → the **same `evaluate()`** → timeline of would-be actions. Writes nothing. | re-arms after each would-be action as if a human resumed |
+| `examples/pharmacy/app.py` | Second app (Python, `flagsmith` SDK, flag `fast_refill`). Proves the "one metric label" contract. | `variant_for`, metric labels |
 | `apps/clinicq/server.ts` | The sample app. Evaluates the flag per patient and labels **every metric with `variant`**. | `defaultFlagHandler` → control if Flagsmith is down |
 | `scripts/bootstrap.ts` | Idempotent setup of a fresh Flagsmith. | |
 
 ## Questions
+
+**What's new? Isn't this just LaunchDarkly's guarded rollouts?** The idea exists, but only as a paid feature of a closed platform.
+Tripwire is the first open-source version for self-hosted Flagsmith, and it adds three things we haven't seen elsewhere: (1) `tripwire backtest`,
+which runs the *same* decision function over your past metrics so you can trust it before giving it control (validated: same decision
+as live in 31/31 runs); (2) a rollback receipt, plus Flagsmith's own Feature Health turning Unhealthy, plus a CI gate that reads it, which closes the
+loop from runtime back to deploys; (3) the whole contract is one metric label, shown on a second app in another language.
+
+**How would a team adopt it safely?** Step 1: label metrics with the variant. Step 2: `tripwire backtest --from -7d` on real history to see
+how often it would fire and whether it would have caught past incidents; tune thresholds (`scripts/aa.ts`). Step 3: give it one flag.
+Rollback is the only automatic action, and it can't make things worse than the old flow.
+
+**Does it work beyond the demo app?** Yes: `examples/pharmacy` is Python, uses the Python SDK, different metric names, and runs under a
+second Tripwire container from the same image with only a new policy file. `node scripts/prove-reuse.ts` → ALL PASS (rollback 30.5 s
+after the fault; slower than ClinicQ's ~20 s because it has less traffic per window).
 
 **Why not just use Flagsmith's own features?** Flagsmith gives you the parts: multivariate allocation, Feature Health,
 webhooks, identities. Its blog describes automatic rollback as "your own automation calls the API". Release Pipelines
@@ -68,7 +84,9 @@ injected. Real visitors to ClinicQ are labelled `source="real"`. We say this in 
 the decision logic is a small pure function with tests you can read top to bottom.
 
 ## Limitations (say them before the judge does)
-- One flag per Tripwire instance (run one per flag, or extend `tripwire.yaml` to a list).
+- One flag per Tripwire instance (run one per flag, as the pharmacy example does). Flagsmith's environment webhook points at one
+  receiver, so the second instance detects human edits by polling (every check) instead of by webhook.
+- Backtest assumes a rollout at the current allocation started at `--from`; it can't know about allocation changes in the past.
 - Segment-specific rollback is not implemented.
 - Environment-level allocation only. Environments with v2 feature versioning need the versions API instead.
 - Thresholds were calibrated on one machine with synthetic traffic. Rerun `scripts/aa.ts` on your own traffic.

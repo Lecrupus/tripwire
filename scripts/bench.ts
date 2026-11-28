@@ -139,6 +139,8 @@ const fmt = (x: number, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : '–');
 const faultRuns = runs.filter((r) => r.expect === 'ROLLBACK');
 const healthyRuns = runs.filter((r) => r.expect === 'NONE');
 const aa = existsSync('results/aa.json') ? JSON.parse(readFileSync('results/aa.json', 'utf8')) : null;
+const bv = existsSync('results/backtest-validation.json') ? JSON.parse(readFileSync('results/backtest-validation.json', 'utf8')) : null;
+const reuse = existsSync('results/reuse.log') ? readFileSync('results/reuse.log', 'utf8').trim() : null;
 
 let md = `# Evaluation
 
@@ -184,6 +186,25 @@ ${aa ? `
 ## Thresholds
 
 \`max_delta_vs_control\` values come from an A/A run (${aa.minutes} min, ${aa.falseActions} false actions); see [docs/thresholds.md](docs/thresholds.md).
+` : ''}${bv ? `
+## Backtest fidelity
+
+\`tripwire backtest\` replays a policy over Prometheus history with the same \`evaluate()\` the live controller runs, so teams can see
+what it would have done before handing it a real flag. To check the replay is faithful, \`node scripts/backtest-validate.ts\` replayed
+every run above from the moment its rollout started (taken from Tripwire's own audit log) and compared the first would-be action with
+the live outcome: **same decision in ${bv.summary.agree}/${bv.summary.runs} runs** (including the one false blip rollback, which the replay
+also flags). Median timing difference ${bv.summary.medianAbsTimingDiffS} s, max ${bv.summary.maxAbsTimingDiffS} s: the replay checks on its own 5 s grid.
+Raw data: [\`results/backtest-validation.json\`](results/backtest-validation.json).
+` : ''}${reuse ? `
+## Reuse on a second app
+
+[\`examples/pharmacy\`](examples/pharmacy): a Python service (official \`flagsmith\` Python SDK, flag \`fast_refill\`, metric
+\`refill_requests_total\`) guarded by a second Tripwire container from the same image, configured only by its own policy file.
+\`node scripts/prove-reuse.ts\` (one run, 20 req/s synthetic load):
+
+\`\`\`
+${reuse}
+\`\`\`
 ` : ''}
 ## Honest caveats
 
