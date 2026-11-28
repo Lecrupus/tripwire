@@ -104,6 +104,13 @@ services:
       TRIPWIRE_BOOTSTRAP: /config/bootstrap.json
       BASELINE_ERROR_RATE: ${BASELINE_ERROR_RATE:-0.01}
       CHAOS_TOKEN: ${CHAOS_TOKEN:-}
+      # SMS booking confirmations (optional). Unset = dry run: the message is logged, nothing is sent.
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_FROM: ${TWILIO_FROM:-}
+      TWILIO_MESSAGING_SERVICE_SID: ${TWILIO_MESSAGING_SERVICE_SID:-}
+      SMS_COUNTRY_PREFIX: ${SMS_COUNTRY_PREFIX:-+91}
+      SMS_PER_DAY: ${SMS_PER_DAY:-100}
     volumes:
       - tripwire-config:/config:ro
     ports:

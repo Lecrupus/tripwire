@@ -43,7 +43,13 @@
   .doc small { display: block; color: var(--muted); }
   .slots { display: flex; flex-wrap: wrap; gap: 8px; }
   .slot { min-height: 44px; min-width: 76px; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 6px; padding: 8px 14px; font: 500 15px var(--sans); cursor: pointer; font-variant-numeric: tabular-nums; transition: border-color .15s var(--ease-out); }
-  .note { margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--paper); color: var(--muted); font-size: 14px; max-width: 52ch; }
+  .field { display: grid; gap: 6px; max-width: 360px; }
+  .field label { font-size: 14px; color: var(--ink); }
+  .field small, .field .muted { color: var(--muted); font-size: 13px; }
+  input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 6px; font: inherit; color: var(--ink); background: var(--card); caret-color: var(--accent); }
+  input::placeholder { color: #6f7873; }
+  input:focus-visible { outline-offset: 0; border-color: var(--accent); }
+  input[aria-invalid="true"] { border-color: var(--warn); }
   .row { display: flex; gap: 10px; margin-top: 22px; align-items: center; flex-wrap: wrap; }
   .btn { min-height: 44px; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 8px; padding: 12px 18px; font: 600 15px var(--sans); cursor: pointer; transition: transform .12s var(--ease-out); }
   .btn:active:not(:disabled) { transform: scale(.97); }
@@ -91,18 +97,36 @@
 
   function show(kind, text) { out.className = 'result ' + kind; out.textContent = text; }
 
+  // Optional: a confirmation SMS. Nothing is sent unless the patient types a number; the server never stores it.
+  const phoneField = () => `<div class="field"><label for="ph">Mobile number for an SMS confirmation <span class="muted">(optional)</span></label>
+    <input id="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="98765 43210" aria-describedby="ph-help">
+    <small id="ph-help">Indian mobile numbers only. One text, and we don't keep your number. Demo app: not a real hospital.</small></div>`;
+  const phoneValue = () => document.getElementById('ph')?.value.trim() || undefined;
+
+  function smsLine(sms) {
+    if (!sms) return '';
+    if (sms.status === 'sent') return ` A confirmation SMS is on its way to ${sms.to}.`;
+    if (sms.status === 'dry_run') return ` (SMS not sent: this copy of ClinicQ has no SMS account configured.)`;
+    return ` We couldn't send the SMS: ${sms.reason}. Your booking is still confirmed.`;
+  }
+
   async function book(btn, doctorId, slot) {
     const label = btn.textContent;
     btn.disabled = true; btn.textContent = 'Booking…'; show('', '');
     try {
-      const res = await fetch('/api/book', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ patientId: pid, doctorId, slot }) });
+      const ph = document.getElementById('ph');
+      ph?.removeAttribute('aria-invalid');
+      const res = await fetch('/api/book', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ patientId: pid, doctorId, slot, phone: phoneValue() }) });
       const body = await res.json().catch(() => ({}));
       if (res.ok) {
-        show('ok', `Booked. ${data.doctors.find((d) => d.id === body.doctorId).name} at ${body.slot} today. Reference ${body.ref}.`);
+        show('ok', `Booked. ${data.doctors.find((d) => d.id === body.doctorId).name} at ${body.slot} today. Reference ${body.ref}.` + smsLine(body.sms));
         btn.textContent = 'Booked';
         return;
       }
-      show('err', `Booking failed: ${body.error ?? 'the server returned ' + res.status}. Please try again.`);
+      if (res.status === 400 && ph && /mobile number/.test(body.error ?? '')) {
+        ph.setAttribute('aria-invalid', 'true'); ph.focus();
+        show('err', `Check the mobile number: ${body.error}.`);
+      } else show('err', `Booking failed: ${body.error ?? 'the server returned ' + res.status}. Please try again.`);
     } catch {
       show('err', 'Booking failed: we could not reach the clinic. Check your connection and try again.');
     }
@@ -127,7 +151,7 @@
         <div class="slots">${data.slots.map((s) => `<button class="slot" data-slot="${s}">${s}</button>`).join('')}</div>
         <div class="row"><button class="btn ghost" id="back">Back</button></div>` : ''}
       ${step === 3 ? `<h2 tabindex="-1">Confirm your booking</h2><p class="chosen"><strong>${doc.name}</strong> today at <strong>${pick.slot}</strong></p>
-        <p class="note">This is a demo: no name, phone number or SMS is needed. You'll get a reference number on this page.</p>
+        ${phoneField()}
         <div class="row"><button class="btn" id="confirm">Confirm booking</button><button class="btn ghost" id="back">Back</button></div>` : ''}`, focus);
     app.querySelectorAll('[data-doc]').forEach((b) => (b.onclick = () => { pick.doctor = b.dataset.doc; threeStep(true); }));
     app.querySelectorAll('[data-slot]').forEach((b) => (b.onclick = () => { pick.slot = b.dataset.slot; threeStep(true); }));
@@ -140,6 +164,7 @@
     const doc = data.doctors[0];
     render(`<div class="onetap">
       <div><h2 tabindex="-1" class="label">Next available</h2><div class="next">${doc.name} · ${doc.dept} · today ${data.slots[0]}</div></div>
+      ${phoneField()}
       <button class="btn" id="tap">Book this slot</button>
       <p class="alt">Want a different doctor? <button class="link" id="other">Choose manually</button></p></div>`);
     const tap = document.getElementById('tap');

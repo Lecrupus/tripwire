@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DefaultFlag, Flagsmith } from 'flagsmith-nodejs';
 import client from 'prom-client';
+import { Limits, confirmationText, normalizePhone, sendSms, smsConfigFromEnv, smsEnabled, type SmsResult } from './sms.ts';
 
 const FLAG = 'one_tap_booking';
 const bootPath = process.env.TRIPWIRE_BOOTSTRAP ?? '/config/bootstrap.json';
@@ -53,6 +54,12 @@ const completed = new client.Counter({
   help: 'Completed bookings',
   labelNames: ['variant', 'source'],
 });
+const smsCounter = new client.Counter({ name: 'sms_confirmations_total', help: 'Booking confirmation SMS by result', labelNames: ['result'] });
+
+// ---- SMS confirmations (opt-in; see sms.ts for the fraud and privacy rules) ----
+const sms = smsConfigFromEnv();
+const smsLimits = new Limits(sms);
+console.log(`[clinicq] SMS confirmations: ${smsEnabled(sms) ? 'LIVE via Twilio' : 'dry run (set TWILIO_* in .env to send)'}, ${sms.countryPrefix} numbers only`);
 
 // ---- chaos (fault injection for the demo; only affects the NEW flow) ----
 const chaos = { mode: 'off' as 'off' | 'errors' | 'latency', rate: 0 };
@@ -110,15 +117,29 @@ app.post('/api/book', async (req, res) => {
   const started = performance.now();
   // Internet visitors are always "real", even if they send the generator's header.
   const source = !publicIp(req) && req.get('x-traffic-source') === 'synthetic' ? 'synthetic' : 'real';
-  const { patientId, doctorId, slot } = req.body ?? {};
+  const { patientId, doctorId, slot, phone } = req.body ?? {};
   if (!/^[\w-]{3,64}$/.test(String(patientId)) || !DOCTORS.some((d) => d.id === doctorId)) {
     return res.status(400).json({ error: 'bad request' });
   }
+  // Optional SMS confirmation: only if the patient typed a number. Validate it before booking anything.
+  const smsTo = phone ? normalizePhone(String(phone), sms.countryPrefix) : null;
+  if (phone && !smsTo) {
+    return res.status(400).json({ error: sms.countryPrefix === '+91' ? 'enter a 10-digit Indian mobile number, or leave the field empty' : `enter a ${sms.countryPrefix} mobile number, or leave the field empty` });
+  }
   const variant = await variantFor(String(patientId));
-  const finish = (status: number, body: unknown) => {
+  const finish = async (status: number, body: any) => {
+    // Metrics first: the booking's latency must not include the SMS provider's response time.
     requests.inc({ route: '/book', status: String(status), variant, source });
     latency.observe({ variant, source }, (performance.now() - started) / 1000);
-    res.status(status).json({ ...(body as object), variant });
+    let smsResult: SmsResult | undefined;
+    if (status === 200 && smsTo) {
+      const refused = smsLimits.take(smsTo, publicIp(req) ?? req.ip ?? 'local');
+      smsResult = refused
+        ? { status: 'rejected', reason: refused }
+        : await sendSms(sms, smsTo, confirmationText(DOCTORS.find((d) => d.id === body.doctorId)!.name, body.slot, body.ref));
+      smsCounter.inc({ result: smsResult.status });
+    }
+    res.status(status).json({ ...body, variant, ...(smsResult ? { sms: smsResult } : {}) });
   };
 
   // Control: the 3-step flow re-validates the slot. Treatment: one-tap books "next available".
@@ -133,7 +154,7 @@ app.post('/api/book', async (req, res) => {
   recent.unshift({ patient: String(patientId), doctor: doctorId, slot: chosen, variant, at: Date.now() });
   recent.length = Math.min(recent.length, 50);
   completed.inc({ variant, source });
-  finish(200, { ok: true, doctorId, slot: chosen, ref: `CQ-${Math.random().toString(36).slice(2, 8).toUpperCase()}` });
+  return finish(200, { ok: true, doctorId, slot: chosen, ref: `CQ-${Math.random().toString(36).slice(2, 8).toUpperCase()}` });
 });
 
 app.get('/admin/chaos', (_req, res) => res.json(chaos));

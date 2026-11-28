@@ -76,6 +76,12 @@ docker compose up -d          # Flagsmith + ClinicQ + Prometheus + traffic + Tri
 3. Open **Flagsmith** at http://localhost:8000 (`admin@clinicq.local` / `change-me-Tripwire-2026`, from `.env.example`): `one_tap_booking` shows **Unhealthy**.
 
 ClinicQ (the sample app) runs at http://localhost:3000 and Prometheus at http://localhost:9090.
+
+**SMS confirmations (optional).** A patient can type an Indian mobile number when booking and gets a confirmation text through
+Twilio. Put `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM` in `.env` (see `.env.example`) and restart `clinicq`. Without them it is a
+dry run: same checks, the message is only logged. Because a public form that sends SMS invites fraud, sending is opt-in, limited to
+`SMS_COUNTRY_PREFIX` (+91), and capped per number (3/day), per visitor (5/hour) and per day (`SMS_PER_DAY`). Numbers are never stored or
+logged in full ([`apps/clinicq/sms.ts`](apps/clinicq/sms.ts), tested in `sms.test.ts`). A Twilio trial account only texts numbers verified in its console.
 CLI: `docker compose exec tripwire tripwire status` (or `node packages/tripwire/src/cli.ts status` with Node ≥ 23.6).
 
 ### Use it with your own app

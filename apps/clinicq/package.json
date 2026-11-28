@@ -5,7 +5,7 @@
   "description": "Sample hospital appointment-booking app behind a Flagsmith multivariate flag (Tripwire demo).",
   "license": "MIT",
   "type": "module",
-  "scripts": { "start": "node server.ts" },
+  "scripts": { "start": "node server.ts", "test": "node --test sms.test.ts" },
   "dependencies": {
     "express": "^5.1.0",
     "flagsmith-nodejs": "^6.0.0",
