@@ -1,0 +1,290 @@
+{
+  "generatedAt": "2026-11-28T05:42:21.903Z",
+  "summary": {
+    "runs": 31,
+    "agree": 31,
+    "medianAbsTimingDiffS": 3.1,
+    "maxAbsTimingDiffS": 4.9
+  },
+  "rows": [
+    {
+      "scenario": "healthy",
+      "live": "NONE",
+      "backtest": "NONE",
+      "agree": true,
+      "liveActionAt": null,
+      "backtestActionAt": null,
+      "diffS": null
+    },
+    {
+      "scenario": "healthy",
+      "live": "NONE",
+      "backtest": "NONE",
+      "agree": true,
+      "liveActionAt": null,
+      "backtestActionAt": null,
+      "diffS": null
+    },
+    {
+      "scenario": "healthy",
+      "live": "NONE",
+      "backtest": "NONE",
+      "agree": true,
+      "liveActionAt": null,
+      "backtestActionAt": null,
+      "diffS": null
+    },
+    {
+      "scenario": "healthy",
+      "live": "NONE",
+      "backtest": "NONE",
+      "agree": true,
+      "liveActionAt": null,
+      "backtestActionAt": null,
+      "diffS": null
+    },
+    {
+      "scenario": "healthy",
+      "live": "NONE",
+      "backtest": "NONE",
+      "agree": true,
+      "liveActionAt": null,
+      "backtestActionAt": null,
+      "diffS": null
+    },
+    {
+      "scenario": "healthy",
+      "live": "NONE",
+      "backtest": "NONE",
+      "agree": true,
+      "liveActionAt": null,
+      "backtestActionAt": null,
+      "diffS": null
+    },
+    {
+      "scenario": "errors_20",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795829660211,
+      "backtestActionAt": 1795829661393,
+      "diffS": 1.2
+    },
+    {
+      "scenario": "errors_20",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795829743821,
+      "backtestActionAt": 1795829740725,
+      "diffS": -3.1
+    },
+    {
+      "scenario": "errors_20",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795829833405,
+      "backtestActionAt": 1795829829258,
+      "diffS": -4.1
+    },
+    {
+      "scenario": "errors_20",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795829922683,
+      "backtestActionAt": 1795829918768,
+      "diffS": -3.9
+    },
+    {
+      "scenario": "errors_20",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795830013382,
+      "backtestActionAt": 1795830013153,
+      "diffS": -0.2
+    },
+    {
+      "scenario": "errors_20",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795830102537,
+      "backtestActionAt": 1795830098625,
+      "diffS": -3.9
+    },
+    {
+      "scenario": "errors_5",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795830213503,
+      "backtestActionAt": 1795830213020,
+      "diffS": -0.5
+    },
+    {
+      "scenario": "errors_5",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795830303497,
+      "backtestActionAt": 1795830299719,
+      "diffS": -3.8
+    },
+    {
+      "scenario": "errors_5",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795830419652,
+      "backtestActionAt": 1795830419140,
+      "diffS": -0.5
+    },
+    {
+      "scenario": "errors_5",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795830598690,
+      "backtestActionAt": 1795830595199,
+      "diffS": -3.5
+    },
+    {
+      "scenario": "errors_5",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795830693166,
+      "backtestActionAt": 1795830689189,
+      "diffS": -4
+    },
+    {
+      "scenario": "slow_burn",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795830887292,
+      "backtestActionAt": 1795830883641,
+      "diffS": -3.7
+    },
+    {
+      "scenario": "slow_burn",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795831038713,
+      "backtestActionAt": 1795831037591,
+      "diffS": -1.1
+    },
+    {
+      "scenario": "slow_burn",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795831216290,
+      "backtestActionAt": 1795831214041,
+      "diffS": -2.2
+    },
+    {
+      "scenario": "slow_burn",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795831341290,
+      "backtestActionAt": 1795831342015,
+      "diffS": 0.7
+    },
+    {
+      "scenario": "blip",
+      "live": "NONE",
+      "backtest": "NONE",
+      "agree": true,
+      "liveActionAt": null,
+      "backtestActionAt": null,
+      "diffS": null
+    },
+    {
+      "scenario": "blip",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795831624155,
+      "backtestActionAt": 1795831624028,
+      "diffS": -0.1
+    },
+    {
+      "scenario": "blip",
+      "live": "NONE",
+      "backtest": "NONE",
+      "agree": true,
+      "liveActionAt": null,
+      "backtestActionAt": null,
+      "diffS": null
+    },
+    {
+      "scenario": "blip",
+      "live": "NONE",
+      "backtest": "NONE",
+      "agree": true,
+      "liveActionAt": null,
+      "backtestActionAt": null,
+      "diffS": null
+    },
+    {
+      "scenario": "latency",
+      "live": "PAUSE",
+      "backtest": "PAUSE",
+      "agree": true,
+      "liveActionAt": 1795832089288,
+      "backtestActionAt": 1795832089221,
+      "diffS": -0.1
+    },
+    {
+      "scenario": "latency",
+      "live": "PAUSE",
+      "backtest": "PAUSE",
+      "agree": true,
+      "liveActionAt": 1795832178049,
+      "backtestActionAt": 1795832174909,
+      "diffS": -3.1
+    },
+    {
+      "scenario": "latency",
+      "live": "PAUSE",
+      "backtest": "PAUSE",
+      "agree": true,
+      "liveActionAt": 1795832266847,
+      "backtestActionAt": 1795832263686,
+      "diffS": -3.2
+    },
+    {
+      "scenario": "crash",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795832345428,
+      "backtestActionAt": 1795832347464,
+      "diffS": 2
+    },
+    {
+      "scenario": "crash",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795832424076,
+      "backtestActionAt": 1795832426214,
+      "diffS": 2.1
+    },
+    {
+      "scenario": "crash",
+      "live": "ROLLBACK",
+      "backtest": "ROLLBACK",
+      "agree": true,
+      "liveActionAt": 1795832509602,
+      "backtestActionAt": 1795832504724,
+      "diffS": -4.9
+    }
+  ]
+}

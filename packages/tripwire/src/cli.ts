@@ -4,10 +4,15 @@
 //   tripwire start|approve|resume|rollback|pause|reset [--by name]
 //   tripwire receipt                   print the latest rollback receipt
 //   tripwire gate <flag> [--env name]  CI gate: exit 1 if Flagsmith Feature Health says the flag is Unhealthy
+//   tripwire backtest [--from -30m] [--to now] [--policy tripwire.yaml] [--json]
+//                                      replay the policy over past Prometheus data; writes nothing
 //
 // The gate talks to Flagsmith directly (not to the Tripwire service), so CI does not need
 // network access to Tripwire: FLAGSMITH_API_URL, FLAGSMITH_API_KEY, FLAGSMITH_PROJECT_ID.
+// backtest needs only Prometheus (PROMETHEUS_URL, default http://localhost:9090) and the policy file.
 import { argv, env, exit } from 'node:process';
+import { backtest, parseTime } from './backtest.ts';
+import { loadPolicy } from './policy.ts';
 
 const base = env.TRIPWIRE_URL ?? 'http://localhost:7070';
 const [cmd = 'status', ...rest] = argv.slice(2);
@@ -92,7 +97,24 @@ switch (cmd) {
   case 'gate':
     await gate(rest.find((a) => !a.startsWith('--')));
     break;
+  case 'backtest': {
+    const policy = loadPolicy(flag('policy') ?? env.TRIPWIRE_POLICY ?? 'tripwire.yaml');
+    const from = parseTime(flag('from') ?? '-30m');
+    const to = parseTime(flag('to') ?? 'now');
+    const r = await backtest(env.PROMETHEUS_URL ?? 'http://localhost:9090', policy, from, to);
+    if (rest.includes('--json')) {
+      console.log(JSON.stringify(r, null, 2));
+      break;
+    }
+    const t = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0, 19) + 'Z';
+    console.log(`backtest ${policy.flag} · ${t(from)} → ${t(to)} · ${r.checks} checks every ${r.stepMs / 1000}s · nothing written to Flagsmith`);
+    console.log(`assumes a rollout started at ${t(from)}; after each would-be action it re-arms as if a human resumed\n`);
+    for (const e of r.timeline) console.log(`  ${t(e.ts)}  ${e.action.padEnd(17)} ${e.reason}`);
+    console.log(`\n  checks: ${Object.entries(r.counts).map(([k, v]) => `${k} ${v}`).join(' · ')}`);
+    console.log(r.actions.length ? `  would have acted ${r.actions.length}×: ${r.actions.map((a) => `${a.action} at ${t(a.ts)}`).join(', ')}` : '  would not have acted');
+    break;
+  }
   default:
-    console.log('usage: tripwire status|start|approve|resume|rollback|pause|reset|receipt|gate <flag>');
+    console.log('usage: tripwire status|start|approve|resume|rollback|pause|reset|receipt|gate <flag>|backtest');
     exit(2);
 }
