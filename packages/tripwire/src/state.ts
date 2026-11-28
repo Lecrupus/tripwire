@@ -12,7 +12,7 @@ export type TripwireEvent = { ts: number } & (
   | { type: 'STARTED'; by: string }
   | { type: 'ALLOCATION_INTENT'; allocation: number; cause: string }
   | { type: 'ALLOCATION_APPLIED'; allocation: number; readBack: number; attempts: number }
-  | { type: 'CHECK'; action: string; reason: string; streaks: Record<string, number>; samples: { control: number | null; treatment: number | null }; values: Record<string, { control: number | null; treatment: number | null }> }
+  | { type: 'CHECK'; action: string; reason: string; streaks: Record<string, number>; samples: { control: number | null; treatment: number | null }; values: Record<string, { control: number | null; treatment: number | null }>; confirm?: Record<string, { control: number | null; treatment: number | null }> }
   | { type: 'ROLLBACK'; guardrail: string; reason: string; firstBreachAt: number }
   | { type: 'RECEIPT'; receipt: Receipt }
   | { type: 'PAUSED'; reason: string; by: string }

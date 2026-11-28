@@ -146,6 +146,7 @@ export class Controller {
       streaks: decision.streaks,
       samples: obs.samples,
       values: obs.guardrails,
+      ...(obs.confirm ? { confirm: obs.confirm } : {}),
     });
 
     if (decision.action === 'ROLLBACK' && decision.trigger) {
