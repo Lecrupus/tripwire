@@ -15,6 +15,8 @@ export interface Observation {
   ts: number;
   samples: PerVariant;
   guardrails: Record<string, PerVariant>;
+  /** Same guardrails over policy.confirmWindow (short). Present only if the policy sets one. */
+  confirm?: Record<string, PerVariant>;
 }
 
 export interface GuardrailResult {
@@ -92,12 +94,18 @@ export function evaluate(policy: Policy, obs: Observation, state: EvalState, now
   const results: GuardrailResult[] = policy.guardrails.map((g) => {
     const v = obs.guardrails[g.name] ?? { control: null, treatment: null };
     const delta = v.control !== null && v.treatment !== null ? v.treatment - v.control : null;
-    const reasons: string[] = [];
-    if (g.maxAbsolute !== undefined && v.treatment !== null && v.treatment > g.maxAbsolute) {
-      reasons.push(`treatment ${fmt(v.treatment)} > ceiling ${g.maxAbsolute}`);
-    }
-    if (g.maxDeltaVsControl !== undefined && delta !== null && delta > g.maxDeltaVsControl) {
-      reasons.push(`Δ vs control ${fmt(delta)} > ${g.maxDeltaVsControl}`);
+    const breachReasons = (x: PerVariant): string[] => {
+      const out: string[] = [];
+      const d = x.control !== null && x.treatment !== null ? x.treatment - x.control : null;
+      if (g.maxAbsolute !== undefined && x.treatment !== null && x.treatment > g.maxAbsolute) out.push(`treatment ${fmt(x.treatment)} > ceiling ${g.maxAbsolute}`);
+      if (g.maxDeltaVsControl !== undefined && d !== null && d > g.maxDeltaVsControl) out.push(`Δ vs control ${fmt(d)} > ${g.maxDeltaVsControl}`);
+      return out;
+    };
+    const reasons = breachReasons(v);
+    // Confirm window: is the problem still happening right now, or is the long window just remembering a finished burst?
+    if (reasons.length > 0 && obs.confirm && policy.confirmWindow) {
+      const c = obs.confirm[g.name];
+      if (!c || breachReasons(c).length === 0) reasons.splice(0, reasons.length);
     }
     const breachedNow = reasons.length > 0;
     // Anti-flap: a single healthy check resets the streak.

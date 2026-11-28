@@ -10,6 +10,8 @@ ramp: [10, 25, 50]             # % of users on treatment per watched step; appro
 check_interval: 5s             # demo value; 15–30s is plenty in production
 step_min_duration: 120s        # demo value; use 30m+ in production
 window: 60s                    # PromQL range used as $WINDOW
+confirm_window: 20s            # a breach must ALSO show in the last 20s, i.e. still be happening (stops a finished blip
+                               # from counting as several "consecutive" breaches of the overlapping 60s window; EVAL.md)
 
 # Requests per variant in the window. No decision below the minimum (log INSUFFICIENT_DATA).
 sample_query: sum(increase(http_requests_total{route="/book",variant="$VARIANT"}[$WINDOW]))

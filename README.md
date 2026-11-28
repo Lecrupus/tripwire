@@ -87,6 +87,7 @@ ramp: [10, 25, 50]              # approving the last step promotes to 100%
 check_interval: 5s
 step_min_duration: 120s         # demo; 30m+ in production
 window: 60s
+confirm_window: 20s             # breach must still be happening now (see EVAL.md: blip)
 sample_query: sum(increase(http_requests_total{route="/book",variant="$VARIANT"}[$WINDOW]))
 min_samples_per_variant: 100
 guardrails:

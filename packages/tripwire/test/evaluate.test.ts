@@ -127,6 +127,37 @@ test('warm-up after an allocation change: stale bad data in the window cannot tr
   assert.equal(evaluate(policy, obs([0.01, 0.4]), { ...justResumed, stepStartedAt: T0 - 31_000 }, T0).action, 'ROLLBACK');
 });
 
+test('confirm window: a finished burst still in the long window does not count; an ongoing failure does', () => {
+  const p2 = parsePolicy(`
+flag: f
+environment: e
+ramp: [10]
+window: 60s
+confirm_window: 20s
+sample_query: q
+min_samples_per_variant: 50
+guardrails:
+  - name: booking_error_rate
+    query: x
+    max_absolute: 0.05
+    max_delta_vs_control: 0.03
+    breach_for: 2
+    on_breach: rollback
+`);
+  const s = ramping({ stepStartedAt: T0 - 61_000, streaks: { booking_error_rate: 1 } }); // past the 60s warm-up
+  const o = (long: [number, number], short: [number, number]): Observation => ({
+    ts: T0, samples: { control: 1600, treatment: 180 },
+    guardrails: { booking_error_rate: { control: long[0], treatment: long[1] } },
+    confirm: { booking_error_rate: { control: short[0], treatment: short[1] } },
+  });
+  // real blip from the benchmark: 60s window at 4.6–6%, burst already over → last 20s healthy
+  const blip = evaluate(p2, o([0.009, 0.06], [0.01, 0.012]), s, T0);
+  assert.equal(blip.action, 'HEALTHY');
+  assert.equal(blip.streaks.booking_error_rate, 0);
+  // ongoing failure: both windows bad → rollback
+  assert.equal(evaluate(p2, o([0.009, 0.09], [0.01, 0.2]), s, T0).action, 'ROLLBACK');
+});
+
 test('not watched phases do nothing', () => {
   for (const phase of ['IDLE', 'PAUSED', 'ROLLED_BACK', 'COMPLETE'] as const) {
     assert.equal(evaluate(policy, obs([0, 1]), ramping({ phase }), T0).action, 'NONE');

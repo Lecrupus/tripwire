@@ -31,6 +31,10 @@ export interface Policy {
   /** PromQL window used inside queries ($WINDOW). */
   window: string;
   windowMs: number;
+  /** Optional short window: a breach only counts if it is ALSO visible here (the problem is still happening).
+   *  Consecutive checks over an overlapping long window are not independent, so a finished 5 s burst would
+   *  otherwise count as several "consecutive" breaches. */
+  confirmWindow?: string;
   /** PromQL returning the number of requests per variant in the window. */
   sampleQuery: string;
   minSamplesPerVariant: number;
@@ -86,6 +90,7 @@ export function parsePolicy(text: string): Policy {
     stepMinDurationMs: parseDuration(raw.step_min_duration ?? '30m', 'step_min_duration'),
     window: raw.window ?? '1m',
     windowMs: parseDuration(raw.window ?? '1m', 'window'),
+    confirmWindow: raw.confirm_window === undefined ? undefined : (parseDuration(raw.confirm_window, 'confirm_window'), String(raw.confirm_window)),
     sampleQuery: req(raw.sample_query, 'sample_query'),
     minSamplesPerVariant: raw.min_samples_per_variant ?? 200,
     guardrails,

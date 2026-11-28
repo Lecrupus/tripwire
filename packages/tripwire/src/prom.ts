@@ -26,15 +26,18 @@ function toNum(v: unknown): number | null {
 }
 
 export async function observe(baseUrl: string, policy: Policy, now = Date.now()): Promise<Observation> {
-  const per = async (q: string): Promise<PerVariant> => {
+  const per = async (q: string, window = policy.window): Promise<PerVariant> => {
     const [control, treatment] = await Promise.all([
-      promScalar(baseUrl, renderQuery(q, 'control', policy.window)),
-      promScalar(baseUrl, renderQuery(q, 'treatment', policy.window)),
+      promScalar(baseUrl, renderQuery(q, 'control', window)),
+      promScalar(baseUrl, renderQuery(q, 'treatment', window)),
     ]);
     return { control, treatment };
   };
   const samples = await per(policy.sampleQuery);
   const guardrails: Record<string, PerVariant> = {};
   for (const g of policy.guardrails) guardrails[g.name] = await per(g.query);
-  return { ts: now, samples, guardrails };
+  if (!policy.confirmWindow) return { ts: now, samples, guardrails };
+  const confirm: Record<string, PerVariant> = {};
+  for (const g of policy.guardrails) confirm[g.name] = await per(g.query, policy.confirmWindow);
+  return { ts: now, samples, guardrails, confirm };
 }

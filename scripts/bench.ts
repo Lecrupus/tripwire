@@ -193,6 +193,9 @@ ${aa ? `
 - **Harness bug found and fixed:** in the first full run, the \`slow_burn\` injector kept sleeping after its run ended and injected faults
   into the following runs. That made 3 of 4 \`blip\` runs look like false rollbacks, and some slow-burn runs "roll back" in 2 s.
   Those scenarios were re-run with a per-run cancellation token.
+- **Design change driven by this benchmark: \`confirm_window\`.** Without it, 2 of 4 clean \`blip\` runs rolled back: a 5 s burst
+  stays in the 60 s window for a minute, so "2 consecutive breaching checks" (5 s apart) counted the same finished burst twice.
+  Now a breach must also show in the last 20 s (unit test: \`confirm window\`). Pre-change data: [\`results/bench-v2-no-confirm-window.json\`](results/bench-v2-no-confirm-window.json).
 - **Product bug found by this benchmark and fixed:** Flagsmith delivers webhooks asynchronously, so the webhook for Tripwire's
   own rollback (0%) could arrive after a quick reset/resume to 10%. Tripwire read it as a human edit and paused. Fix: webhooks
   only trigger a re-check; the decision uses the live state read from Flagsmith (\`server.ts\` \`/hooks/flagsmith\`). The contaminated raw data is kept in [\`results/bench-v1-contaminated.json\`](results/bench-v1-contaminated.json).
