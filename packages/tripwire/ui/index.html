@@ -108,6 +108,8 @@
   .btn.primary { background: var(--ink); color: #111; border-color: var(--ink); font-weight: 600; }
   .btn.primary small { color: #555; }
   .btn:disabled { opacity: .32; cursor: not-allowed; }
+  .btn.primary:disabled { background: transparent; color: var(--ink); border-color: var(--line); font-weight: 400; } /* a filled slab would out-shout the one button you can press */
+  .btn.primary:disabled small { color: inherit; }
   .btn:not(:disabled):active { transform: scale(.98); }
   @media (hover: hover) { .btn:not(:disabled):hover { background: var(--line); } .btn.primary:not(:disabled):hover { background: #fff; } }
   .fault { border: 1px dashed var(--line-2); border-radius: 6px; padding: 14px; }
@@ -226,7 +228,9 @@ function render() {
 
   const last = S.series[S.series.length - 1];
   const er = last?.values?.booking_error_rate;
-  $('ec').textContent = pct(er?.control); $('et').textContent = pct(er?.treatment);
+  $('ec').textContent = pct(er?.control);
+  // At 0% nobody is on treatment: the window only holds leftovers from before the rollback, so show no number.
+  $('et').textContent = st.expectedAllocation ? pct(er?.treatment) : '–';
 
   // On-screen timer: fault injected → flag verified off.
   const r0 = st.receipts[0];
@@ -308,13 +312,14 @@ function lineChart(svg, key, H, opts) {
   if (pts.length < 2) { svg.innerHTML = ''; return; }
   const t0 = pts[0].ts, t1 = pts[pts.length - 1].ts;
   const x = (t) => L + ((t - t0) / Math.max(1, t1 - t0)) * (W - L - R);
-  const vals = pts.flatMap((p) => [p.values?.[key]?.control, p.values?.[key]?.treatment]).filter((v) => v !== null && v !== undefined);
+  const val = (p, variant) => (variant === 'treatment' && !p.allocation ? null : p.values?.[key]?.[variant]); // no treatment line at 0%
+  const vals = pts.flatMap((p) => [val(p, 'control'), val(p, 'treatment')]).filter((v) => v !== null && v !== undefined);
   const max = Math.max(opts.minMax, ...vals, opts.ceiling ?? 0) * 1.12;
   const y = (v) => T + (1 - v / max) * (H - T - B);
   const path = (variant) => {
     let d = '', pen = false, prev = 0;
     for (const p of pts) {
-      const v = p.values?.[key]?.[variant];
+      const v = val(p, variant);
       if (v === null || v === undefined || p.ts - prev > gap) pen = false;
       prev = p.ts;
       if (v === null || v === undefined) continue;
@@ -325,32 +330,49 @@ function lineChart(svg, key, H, opts) {
   let g = '';
   // treatment share as a faint step area (0–100% mapped to chart height)
   if (opts.alloc) {
+    // A step function: the share changes at the moment of the write, not gradually between two points.
+    const ya = (a) => (H - B - (a / 100) * (H - T - B) * 1.6).toFixed(1);
     let d = `M${x(t0)} ${H - B}`;
-    for (const p of pts) d += `L${x(p.ts).toFixed(1)} ${(H - B - (p.allocation / 100) * (H - T - B) * 1.6).toFixed(1)}`;
-    d += `L${x(t1)} ${H - B}Z`;
+    let prevTs = t0;
+    for (const p of pts) {
+      if (p.ts - prevTs > gap) d += `V${H - B}`; // unknown across a gap (Tripwire was down): don't extend the old share
+      d += `H${x(p.ts).toFixed(1)}V${ya(p.allocation)}`;
+      prevTs = p.ts;
+    }
+    d += `H${x(t1)}V${H - B}Z`;
     g += `<path d="${d}" fill="color-mix(in srgb, var(--signal) 14%, transparent)" stroke="none"/>`;
   }
   // grid + axis
-  const ticks = 4;
-  for (let i = 0; i <= ticks; i++) {
-    const v = (max / 1.12) * (i / ticks);
+  // "Nice" tick step (1, 2, 2.5 or 5 × 10^k) so every label is exact, e.g. 0/2/4/6%, never a rounded 4.5% shown as "5%".
+  const top = max / 1.12, raw = top / 4, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  for (let i = 0; i * step <= top * 1.0001; i++) {
+    const v = i * step;
     g += `<g class="axis"><line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${opts.fmt(v)}</text></g>`;
   }
   g += `<g class="axis"><text x="${L}" y="${H - 4}">${fmtT(t0)}</text><text x="${W - R}" y="${H - 4}" text-anchor="end">${fmtT(t1)}</text></g>`;
   if (opts.ceiling !== undefined) g += `<line x1="${L}" x2="${W - R}" y1="${y(opts.ceiling)}" y2="${y(opts.ceiling)}" stroke="var(--muted)" stroke-dasharray="4 4" stroke-width="1"/><text x="${W - R}" y="${y(opts.ceiling) - 6}" text-anchor="end" fill="var(--muted)" font-family="var(--mono)" font-size="11">ceiling ${opts.fmt(opts.ceiling)}</text>`;
   // event markers
-  let lastLabelX = -1e9;
-  for (const e of [...S.events].reverse()) {
+  // Labels newest first (the latest event matters most). Each goes right of its line, or left if that would
+  // collide with the label already placed to its right; if neither fits, the line stays unlabelled.
+  let freeUntil = W - R; // labels may use x < freeUntil
+  for (const e of S.events) {
     if (e.ts < t0 || !['FAULT_INJECTED', 'ROLLBACK', 'APPROVED', 'RESUMED', 'STARTED', 'EXTERNAL_CHANGE'].includes(e.type)) continue;
     const c = e.type === 'ROLLBACK' || e.type === 'FAULT_INJECTED' || e.type === 'EXTERNAL_CHANGE' ? 'var(--signal)' : 'var(--ok)';
-    g += `<line x1="${x(e.ts)}" x2="${x(e.ts)}" y1="${T}" y2="${H - B}" stroke="${c}" stroke-width="1" opacity=".7"/>`;
-    if (opts.labels && x(e.ts) - lastLabelX > 90 && (lastLabelX = x(e.ts))) g += `<text x="${x(e.ts) + 5}" y="${T + 12}" fill="${c}" font-family="var(--mono)" font-size="11">${e.type === 'FAULT_INJECTED' ? 'fault ' + e.mode : e.type.toLowerCase().replace('_', ' ')}</text>`;
+    const ex = x(e.ts);
+    g += `<line x1="${ex}" x2="${ex}" y1="${T}" y2="${H - B}" stroke="${c}" stroke-width="1" opacity=".7"/>`;
+    if (!opts.labels) continue;
+    const text = e.type === 'FAULT_INJECTED' ? 'fault ' + e.mode : e.type.toLowerCase().replace('_', ' ');
+    const w = text.length * 7 + 10; // 11px mono ≈ 7px per character
+    const label = (lx, anchor) => `<text x="${lx}" y="${T + 12}" text-anchor="${anchor}" fill="${c}" font-family="var(--mono)" font-size="11">${text}</text>`;
+    if (ex + w <= freeUntil) { g += label(ex + 5, 'start'); freeUntil = ex - 2; }
+    else if (ex - w >= L) { g += label(ex - 5, 'end'); freeUntil = ex - w; }
   }
   g += `<path d="${path('control')}" fill="none" stroke="var(--control)" stroke-width="2" stroke-linejoin="round"/>`;
   g += `<path d="${path('treatment')}" fill="none" stroke="var(--signal)" stroke-width="2.6" stroke-linejoin="round"/>`;
   svg.innerHTML = g;
 }
-const chart1 = () => lineChart($('c1'), 'booking_error_rate', 300, { minMax: 0.06, ceiling: S.policy.guardrails.find((g) => g.name === 'booking_error_rate')?.maxAbsolute, fmt: (v) => (v * 100).toFixed(0) + '%', alloc: true, labels: true });
+const chart1 = () => lineChart($('c1'), 'booking_error_rate', 300, { minMax: 0.06, ceiling: S.policy.guardrails.find((g) => g.name === 'booking_error_rate')?.maxAbsolute, fmt: (v) => +(v * 100).toFixed(1) + '%', alloc: true, labels: true });
 const chart2 = () => lineChart($('c2'), 'p95_latency_seconds', 130, { minMax: 0.5, fmt: (v) => v.toFixed(2) + 's' });
 
 // ---------- actions ----------
