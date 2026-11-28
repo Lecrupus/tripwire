@@ -7,7 +7,7 @@ Open source (MIT) · runs next to your self-hosted Flagsmith · one `docker comp
 
 ![Tripwire rolling back a bad release](docs/img/rollback.png)
 
-**Demo video:** ⟨YouTube link⟩ · **Proof:** `node scripts/prove.ts` → 9/9 PASS · **Evaluation:** [EVAL.md](EVAL.md) (⟨N⟩ live runs)
+**Demo video:** ⟨YouTube link⟩ · **Proof:** `node scripts/prove.ts` → 9/9 PASS · **Evaluation:** [EVAL.md](EVAL.md) (31 live runs)
 
 ---
 
@@ -108,8 +108,8 @@ guardrails:
 
 - **End-to-end:** `node scripts/prove.ts` runs against the live stack and asserts: rollout at 10% → fault → rollback → Flagsmith reads 0% →
   Feature Health Unhealthy → CI gate fails → human resume → gate passes. **9/9 PASS.**
-- **Evaluation:** [EVAL.md](EVAL.md): ⟨N⟩ live runs over 7 scenarios (healthy, 20% and 5% failures, slow burn, one-off blip, latency, crash).
-  Detection ⟨x/y⟩, false actions on healthy/blip runs ⟨0/z⟩, median fault → flag off ⟨s⟩. A conventional aggregate alert fired in ⟨k⟩ of those fault runs.
+- **Evaluation:** [EVAL.md](EVAL.md): 31 live runs over 7 scenarios (healthy, 20% and 5% failures, slow burn, one-off blip, latency, crash).
+  Detection **18/18**, false actions on healthy/blip runs **1/10** (one blip run rolled back; cause and trade-off in EVAL.md), latency regressions paused 3/3, median fault → flag verified off **23.1 s** (20% failures). A conventional aggregate alert (> 5% for 2 min) fired in **0 of 21** fault runs.
 - **Thresholds are measured, not guessed:** [docs/thresholds.md](docs/thresholds.md) (A/A run, mean + 3σ).
 - **Unit tests:** 18 tests on the pure decision function and the event-sourced state (`cd packages/tripwire && npm test`).
 - **Audit trail:** every decision and action is appended to a JSONL log, served at `/api/events`. Sample: [examples/events.sample.jsonl](examples/events.sample.jsonl).
