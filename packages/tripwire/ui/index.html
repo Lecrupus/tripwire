@@ -21,7 +21,9 @@
   .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
   /* ---------- top bar ---------- */
-  .top { display: flex; align-items: center; gap: 28px; padding: 18px 28px; border-bottom: 1px solid var(--line); }
+  ::selection { background: color-mix(in srgb, var(--signal) 35%, transparent); color: var(--ink); }
+  :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 18px 28px; border-bottom: 1px solid var(--line); }
   .mark { font: 700 15px var(--mono); letter-spacing: .28em; }
   .mark i { display: inline-block; width: 22px; height: 2px; background: var(--signal); vertical-align: middle; margin: 0 10px 0 0; font-style: normal; }
   .flag { display: flex; flex-direction: column; }
@@ -29,7 +31,7 @@
   .flag span { color: var(--muted); font-size: 13px; }
   .top .spacer { flex: 1; }
   .top a { color: var(--muted); font-size: 13px; text-decoration: none; border-bottom: 1px solid var(--line-2); }
-  .top a:hover { color: var(--ink); }
+  @media (hover: hover) { .top a:hover { color: var(--ink); } }
   .phase { font: 700 14px var(--mono); letter-spacing: .12em; padding: 10px 16px; border: 1px solid var(--line-2); border-radius: 4px; }
   .phase[data-p="RAMPING"] { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
   .phase[data-p="AWAITING_APPROVAL"] { color: var(--wait); border-color: var(--wait); }
@@ -41,7 +43,7 @@
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0; min-height: calc(100vh - 75px); }
   .main { padding: 24px 28px 28px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 22px; }
   .side { padding: 24px 24px 28px; display: flex; flex-direction: column; gap: 26px; }
-  h2 { margin: 0 0 12px; font: 600 12px var(--mono); letter-spacing: .16em; color: var(--muted); text-transform: uppercase; }
+  h2 { margin: 0 0 12px; font: 600 12px var(--mono); letter-spacing: .16em; color: var(--muted); text-transform: uppercase; text-wrap: balance; }
 
   /* ---------- headline numbers ---------- */
   .nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 6px; }
@@ -58,7 +60,7 @@
   .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
   .legend { display: flex; gap: 18px; font: 12px var(--mono); color: var(--muted); margin-bottom: 8px; align-items: center; }
   .legend .k { display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; }
-  .legend .dash { background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 7px); height: 1px; }
+  .legend .dash { height: 0; border-top: 1px dashed var(--muted); } /* key for the dashed ceiling line */
   .axis text { fill: var(--dim); font: 11px var(--mono); }
   .axis line { stroke: var(--line); }
 
@@ -68,7 +70,7 @@
   .receipt header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
   .receipt header b { font: 700 13px var(--mono); letter-spacing: .14em; color: var(--signal); }
   .receipt header span { color: var(--muted); font: 12px var(--mono); }
-  .receipt pre { margin: 0; font: 13.5px/1.65 var(--mono); white-space: pre-wrap; color: var(--ink); }
+  .receipt pre { margin: 0; font: 13.5px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
   .receipt .big { font: 600 44px/1 var(--mono); color: var(--signal); margin: 2px 0 12px; }
   .receipt .big small { font-size: 14px; color: var(--muted); margin-left: 8px; font-weight: 400; }
   @keyframes slide { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -127,7 +129,20 @@
   .log .ty.APPROVED, .log .ty.COMPLETED, .log .ty.RESUMED { color: var(--ok); }
   .err { color: var(--signal); font: 12px var(--mono); }
 
-  @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } .main { border-right: 0; } .nums { grid-template-columns: repeat(2, 1fr); } .num:nth-child(2) { border-right: 0; } }
+  @media (max-width: 1100px) { .grid { grid-template-columns: 1fr; } .main { border-right: 0; } .nums { grid-template-columns: repeat(2, 1fr); } .num:nth-child(2) { border-right: 0; } .num:nth-child(-n+2) { border-bottom: 1px solid var(--line); } }
+  @media (max-width: 640px) {
+    .top { gap: 10px 18px; padding: 14px 16px; }
+    .top .spacer { display: none; }
+    .flag { flex-basis: 100%; }
+    .main, .side { padding-left: 16px; padding-right: 16px; }
+    .num { padding: 12px 14px; }
+    .num b { font-size: 24px; }
+    .receipt { padding: 16px; }
+    .receipt .big { font-size: 36px; }
+    .legend { flex-wrap: wrap; gap: 6px 14px; }
+    .log div { grid-template-columns: 64px 1fr; gap: 0 10px; }
+    .log div > :last-child { grid-column: 2; padding-bottom: 4px; }
+  }
   @media (prefers-reduced-motion: reduce) { .receipt.show { animation: none; } .btn { transition: none; } }
 </style>
 </head>
@@ -203,7 +218,7 @@
     </div>
   </aside>
 </div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -306,7 +321,9 @@ function describe(e) {
 
 // ---------- charts (hand-rolled SVG; no chart library) ----------
 function lineChart(svg, key, H, opts) {
-  const W = 900, L = 46, R = 8, T = 8, B = 22;
+  // viewBox = the rendered width in CSS px, so axis text stays 11px on a phone instead of shrinking with a fixed 900-unit box.
+  const W = Math.max(300, Math.round(svg.clientWidth || 900)), L = 46, R = 8, T = 8, B = 22;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const pts = S.series.filter((p) => p.ts >= S.now - 6 * 60_000); // last 6 minutes
   const gap = S.policy.checkIntervalMs * 3; // don't draw lines across gaps (e.g. Tripwire restarted)
   if (pts.length < 2) { svg.innerHTML = ''; return; }
