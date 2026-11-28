@@ -150,7 +150,7 @@ guardrails:
 - **Thresholds are measured, not guessed:** [docs/thresholds.md](docs/thresholds.md) (A/A run, mean + 3σ).
 - **Backtest is faithful:** replaying all 31 runs gives the same decision as the live controller in **31/31** ([results/backtest-validation.json](results/backtest-validation.json)).
 - **Reuse:** a second app in another language, guarded with only a new policy file: `node scripts/prove-reuse.ts` → ALL PASS ([results/reuse.log](results/reuse.log)).
-- **Unit tests:** 22 tests on the pure decision function, the event-sourced state and the backtest (`cd packages/tripwire && npm test`).
+- **Unit tests:** 30 in total: 23 on the pure decision function, the event-sourced state and the backtest (`cd packages/tripwire && npm test`), and 7 on ClinicQ's SMS safety rules (`cd apps/clinicq && npm test`). All run in CI.
 - **Audit trail:** every decision and action is appended to a JSONL log, served at `/api/events`. Sample: [examples/events.sample.jsonl](examples/events.sample.jsonl).
 
 ## Built for Track 03
@@ -183,6 +183,7 @@ Details: [docs/flagsmith-api-notes.md](docs/flagsmith-api-notes.md) · design de
 
 Built with AI assistance (Claude Code) for code and documentation. The decision logic is a small, pure, unit-tested function
 (`evaluate.ts`), and every design choice is explained in [docs/judge-qa.md](docs/judge-qa.md).
+The demo video's narration is an AI voice (ElevenLabs, voice "Bella"); its background music was generated for the video.
 
 ## License
 
