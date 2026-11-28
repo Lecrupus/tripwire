@@ -31,14 +31,21 @@ webhooks. CI asks Flagsmith (`tripwire gate`). Remove Flagsmith and nothing is l
 which was serving 90% of them anyway. It can't make things worse. Widening exposes more people, so a human decides.
 Latency regressions are "pause and ask": slower isn't clearly broken.
 
-**What stops false rollbacks?** Four things, all tested in `test/evaluate.test.ts`:
+**What stops false rollbacks?** Five things, all tested in `test/evaluate.test.ts`:
 1. Minimum samples per variant: no decision on tiny data.
 2. `breach_for` consecutive checks, and one healthy check resets the count.
 3. The delta threshold sits above the measured A/A noise (`docs/thresholds.md`).
 4. Warm-up: after any allocation change, no decision until the window holds only post-change data. We found this one live:
    resume immediately rolled back again on the old window. Then we fixed it and added a test.
+5. Confirm window: a breach must also show in the last 20 s, i.e. it is still happening. This came from our own benchmark:
+   a 5 s burst stays in a 60 s window for a minute, so "2 consecutive checks" counted one finished burst twice, and 2 of 4
+   blip runs rolled back. Consecutive checks over an overlapping window are not independent.
 
-Evidence: false actions on healthy and blip runs in `EVAL.md`.
+Evidence: false actions on healthy and blip runs in `EVAL.md`: **1/10** (6/6 healthy clean, 3/4 blip clean). The confirm window
+cut blip rollbacks from 2/4 to 1/4 but did not remove them. In the remaining run treatment was already 2.4 pp above control
+before the burst, and a 20 s confirm window still overlaps a 5 s burst for two checks 5 s apart. Rule of thumb:
+(`breach_for` − 1) × `check_interval` must be ≥ `confirm_window` + burst length to never double-count. The demo policy chooses
+speed. If asked: "we found it, measured it, and wrote down the trade-off instead of tuning on the same four runs".
 
 **What if control is also failing (shared outage)?** The delta stays small, so Tripwire doesn't blame the new flow. The
 absolute ceiling still fires, because above 5% failures patients are hurt either way (tested).
