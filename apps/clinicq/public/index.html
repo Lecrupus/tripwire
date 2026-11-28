@@ -43,10 +43,7 @@
   .doc small { display: block; color: var(--muted); }
   .slots { display: flex; flex-wrap: wrap; gap: 8px; }
   .slot { min-height: 44px; min-width: 76px; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 6px; padding: 8px 14px; font: 500 15px var(--sans); cursor: pointer; font-variant-numeric: tabular-nums; transition: border-color .15s var(--ease-out); }
-  label { display: block; font-size: 14px; color: var(--muted); margin: 14px 0 6px; }
-  input { width: 100%; max-width: 360px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 6px; font: inherit; color: var(--ink); background: var(--card); caret-color: var(--accent); }
-  input::placeholder { color: #6f7873; }
-  input:focus-visible { outline-offset: 0; border-color: var(--accent); }
+  .note { margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--paper); color: var(--muted); font-size: 14px; max-width: 52ch; }
   .row { display: flex; gap: 10px; margin-top: 22px; align-items: center; flex-wrap: wrap; }
   .btn { min-height: 44px; background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 8px; padding: 12px 18px; font: 600 15px var(--sans); cursor: pointer; transition: transform .12s var(--ease-out); }
   .btn:active:not(:disabled) { transform: scale(.97); }
@@ -130,8 +127,7 @@
         <div class="slots">${data.slots.map((s) => `<button class="slot" data-slot="${s}">${s}</button>`).join('')}</div>
         <div class="row"><button class="btn ghost" id="back">Back</button></div>` : ''}
       ${step === 3 ? `<h2 tabindex="-1">Confirm your booking</h2><p class="chosen"><strong>${doc.name}</strong> today at <strong>${pick.slot}</strong></p>
-        <label for="nm">Patient name</label><input id="nm" autocomplete="name" placeholder="As on your ID">
-        <label for="ph">Mobile number</label><input id="ph" type="tel" autocomplete="tel" inputmode="tel" placeholder="For the SMS reminder">
+        <p class="note">This is a demo: no name, phone number or SMS is needed. You'll get a reference number on this page.</p>
         <div class="row"><button class="btn" id="confirm">Confirm booking</button><button class="btn ghost" id="back">Back</button></div>` : ''}`, focus);
     app.querySelectorAll('[data-doc]').forEach((b) => (b.onclick = () => { pick.doctor = b.dataset.doc; threeStep(true); }));
     app.querySelectorAll('[data-slot]').forEach((b) => (b.onclick = () => { pick.slot = b.dataset.slot; threeStep(true); }));
